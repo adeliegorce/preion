@@ -33,8 +33,7 @@ Theory + forecast:
 cd preion
 uv venv --python 3.11   # any Python >=3.9
 source .venv/bin/activate
-uv pip install "numpy<2"  # for plancklens
-uv pip install scikit_build_core  # for plancklens
+uv pip install numpy scikit_build_core  # build dependencies for plancklens
 uv pip install --no-build-isolation-package plancklens -e ".[forecast]"
 ```
 
@@ -72,8 +71,6 @@ pip install -e ".[forecast,test]"
 [github.com/carronj/plancklens](https://github.com/carronj/plancklens) and
 built during install. It has compiled extensions, so a C/Fortran toolchain
 (gcc, gfortran) needs to be available. 
-
-- `numpy` is pinned to `<2` because of `camb`'s matter-power interpolator and of `plancklens`
 
 - If `plancklens` prints `could not load wigners.so fortran shared object` at
   import time, two things need fixing, both inside the active environment:

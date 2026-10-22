@@ -1120,7 +1120,7 @@ class Pee_model:
             W21_zlin[mask] = 1./(numax-numin)  # unit T
         W21_zlin *= nu21_ref_unit * cos.H(zlin).si / (1+zlin)**2 / constants.c.si  # units L-1
         W21_zlin = W21_zlin.to(1./units.Mpc)
-        W21_zlin /= np.trapz(W21_zlin, cos.comoving_distance(zlin))
+        W21_zlin /= trapz(W21_zlin, cos.comoving_distance(zlin))
 
         # Define integration ranges
         k_zlin = ells[:, None] / cos.comoving_distance(zlin).value  # [Mpc-1]
@@ -1138,7 +1138,7 @@ class Pee_model:
             * W21_zlin.to(1./units.Mpc)**2
         )
         # Compute C_kSZ(ell), no units
-        C_ells = np.trapz(C_ell_21_integrand, cos.comoving_distance(zlin), axis=1)
+        C_ells = trapz(C_ell_21_integrand, cos.comoving_distance(zlin), axis=1)
         self.check_result(C_ells)
 
         if not Dells:
@@ -1516,7 +1516,7 @@ class Pee_model:
             W21_zlin[mask] = 1./(numax-numin)  # unit T
         W21_zlin *= nu21_ref_unit * cos.H(zlin).si / (1+zlin)**2 / constants.c.si  # units L-1
         W21_zlin = W21_zlin.to(1./units.Mpc)
-        W21_zlin /= np.trapz(W21_zlin, cos.comoving_distance(zlin))
+        W21_zlin /= trapz(W21_zlin, cos.comoving_distance(zlin))
 
         # Define integration ranges
         k_zlin = ells[:, None] / cos.comoving_distance(zlin).value  # [Mpc-1]
@@ -1629,7 +1629,7 @@ class Pee_model:
             W21_zlin[mask] = 1./(numax-numin)  # unit T
         W21_zlin *= nu21_ref_unit * cos.H(zlin).si / (1+zlin)**2 / constants.c.si  # units L-1
         W21_zlin = W21_zlin.to(1./units.Mpc)
-        W21_zlin /= np.trapz(W21_zlin, cos.comoving_distance(zlin))
+        W21_zlin /= trapz(W21_zlin, cos.comoving_distance(zlin))
 
         # Define integration ranges
         k_zlin = ells[:, None] / cos.comoving_distance(zlin).value  # [Mpc-1]

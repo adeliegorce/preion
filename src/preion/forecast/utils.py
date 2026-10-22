@@ -8,6 +8,7 @@ import numpy as np
 from astropy import constants, cosmology, units
 from matplotlib import rc, colormaps, colors
 import matplotlib.pyplot as plt
+from scipy.integrate import trapezoid as trapz
 from scipy.interpolate import interp1d, RegularGridInterpolator
 
 from plancklens import utils as plancklens_utils, qresp, nhl
@@ -189,7 +190,7 @@ def get_cl21_noise(noise_function, z21, ells, Dells=True, delta_nu=0., nz=100,
         W21_zlin[mask] = 1. / (numax - numin)  # unit T
     W21_zlin *= nu21_ref_unit * cos.H(zlin).si / (1 + zlin) ** 2 / constants.c.si  # units L-1
     W21_zlin = W21_zlin.to(1. / units.Mpc)
-    W21_zlin /= np.trapz(W21_zlin, cos.comoving_distance(zlin))
+    W21_zlin /= trapz(W21_zlin, cos.comoving_distance(zlin))
 
     eta_lin = cos.comoving_distance(zlin)
     C_ell_21_integrand = []
@@ -204,7 +205,7 @@ def get_cl21_noise(noise_function, z21, ells, Dells=True, delta_nu=0., nz=100,
             * W21_zlin.to(1. / units.Mpc) ** 2
         )
     C_ell_21_integrand = np.array(C_ell_21_integrand) * units.mK ** 2 / units.Mpc
-    C_ells = np.trapz(C_ell_21_integrand, eta_lin, axis=1)
+    C_ells = trapz(C_ell_21_integrand, eta_lin, axis=1)
     C_ells[C_ells == 0.] = np.inf * units.mK ** 2
     if not Dells:
         return C_ells
