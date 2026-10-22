@@ -24,7 +24,7 @@ progress: true   # show an emcee/tqdm progress bar while sampling
 # to use a real instrument's noise instead.
 telescopes: null
 
-# Where data/, backends/, and (if plot/--save-figures) figures/ subdirectories
+# Where data/, backends/, and figures/ subdirectories
 # are read from and written to.
 output_dir: .
 

@@ -7,11 +7,9 @@ pytest.importorskip("preion.forecast.config")
 
 from preion.forecast.config import build_ells, load_config, run_label
 
-# The existing tests/test_forecast_config.py fixtures point at a stale
-# configs/cv_limited_new.yaml that no longer exists (pre-existing breakage,
-# unrelated to the cross-correlation feature) -- build a base config dict
-# inline here instead of depending on that file, so this file's tests are
-# unaffected by that separate issue.
+# Base configs built inline rather than read from configs/, as in
+# tests/test_forecast_config.py, so these tests don't depend on a run config
+# that may be edited, moved or deleted.
 _BASE_AUTO_CFG = {
     "label": "unittest", "data": "all", "theta_true": [7.0, 1.5, 3.7, 0.10],
     "log_kappa": True, "niterations": 10, "nwalkers": 8, "fsky": 1.0,

@@ -1,3 +1,5 @@
+import copy
+
 import numpy as np
 import pytest
 import yaml
@@ -6,27 +8,39 @@ pytest.importorskip("preion.forecast.config")
 
 from preion.forecast.config import build_ells, cfg_title, load_config, run_label
 
-EXAMPLE_CONFIG = "configs/cv_limited_new.yaml"
+# Base config built inline rather than read from configs/, so these tests
+# don't depend on a run config that may be edited, moved or deleted.
+_BASE_CFG = {
+    "label": "unittest", "title": "Unit test", "data": "all",
+    "theta_true": [7.0, 1.5, 3.7, 0.10],
+    "log_kappa": True, "niterations": 10, "nwalkers": 8, "fsky": 1.0,
+    "use_ksz_emulator": False, "overwrite": True, "plot": False, "progress": True,
+    "telescopes": None, "output_dir": ".",
+    "ells": {
+        "tau": {"start": 100, "stop": 5000, "step": 100},
+        "ksz": {"start": 1000, "stop": 8000, "step": 500},
+        "bb": {"start": 10, "stop": 1000, "num": 50},
+    },
+}
 
 
 @pytest.fixture
-def cfg(pytestconfig):
-    root = pytestconfig.rootpath
-    return load_config(root / EXAMPLE_CONFIG)
+def full_cfg_dict():
+    """A complete, valid config dict (no load_config validation applied yet)
+    so tests can mutate it and dump it to YAML to check load_config's
+    validation in isolation."""
+    return copy.deepcopy(_BASE_CFG)
 
 
 @pytest.fixture
-def full_cfg_dict(pytestconfig):
-    """A complete, valid config dict, loaded straight from YAML (no
-    load_config validation applied yet) so tests can mutate it and re-dump it
-    to check load_config's validation in isolation."""
-    root = pytestconfig.rootpath
-    with open(root / EXAMPLE_CONFIG) as f:
-        return yaml.safe_load(f)
+def cfg(tmp_path, full_cfg_dict):
+    path = tmp_path / "cfg.yaml"
+    path.write_text(yaml.dump(full_cfg_dict))
+    return load_config(path)
 
 
 def test_load_config_defaults(cfg):
-    assert cfg["label"] == "cv_limited_new"
+    assert cfg["label"] == "unittest"
     assert cfg["data"] == "all"
     assert cfg["theta_true"] == [7.0, 1.5, 3.7, 0.10]
     assert cfg["nwalkers"] == 8
@@ -95,10 +109,10 @@ def test_build_ells_step_based_bb(tmp_path, full_cfg_dict):
 
 
 @pytest.mark.parametrize("data,expected", [
-    ("bb", "cv_limited_new_bb_only"),
-    ("ksz", "cv_limited_new_ksz_only"),
-    ("tau", "cv_limited_new_tau_only"),
-    ("all", "cv_limited_new_all"),
+    ("bb", "unittest_bb_only"),
+    ("ksz", "unittest_ksz_only"),
+    ("tau", "unittest_tau_only"),
+    ("all", "unittest_all"),
 ])
 def test_run_label(cfg, data, expected):
     assert run_label(cfg, data) == expected
@@ -110,8 +124,8 @@ def test_run_label_rejects_bad_data(cfg):
 
 
 def test_cfg_title_uses_title_when_set(cfg):
-    assert cfg["title"] == "CV-limited (new)"
-    assert cfg_title(cfg) == "CV-limited (new)"
+    assert cfg["title"] == "Unit test"
+    assert cfg_title(cfg) == "Unit test"
 
 
 def test_cfg_title_falls_back_to_run_label(tmp_path, full_cfg_dict):
