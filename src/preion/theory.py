@@ -1084,7 +1084,12 @@ class Pee_model:
             H0=self.h * 100, Tcmb0=self.T_cmb, Ob0=self.Ob_0, Om0=self.Om_0
         )
 
-        delta_nu = delta_nu.to(units.MHz)
+        try:
+            delta_nu = delta_nu.to(units.MHz)
+        except AttributeError:
+            if delta_nu > 0.:
+                warnings.warn('Assuming delta_nu is in MHz')
+            delta_nu = delta_nu * units.MHz
 
         nu21_ref_unit = nu21_ref * units.MHz
 
@@ -1480,7 +1485,12 @@ class Pee_model:
             H0=self.h * 100, Tcmb0=self.T_cmb, Ob0=self.Ob_0, Om0=self.Om_0
         )
 
-        delta_nu *= units.MHz
+        try:
+            delta_nu = delta_nu.to(units.MHz)
+        except AttributeError:
+            if delta_nu > 0.:
+                warnings.warn('Assuming delta_nu is in MHz')
+            delta_nu = delta_nu * units.MHz
 
         nu21_ref_unit = nu21_ref * units.MHz
 
@@ -1593,7 +1603,12 @@ class Pee_model:
             H0=self.h * 100, Tcmb0=self.T_cmb, Ob0=self.Ob_0, Om0=self.Om_0
         )
 
-        delta_nu *= units.MHz
+        try:
+            delta_nu = delta_nu.to(units.MHz)
+        except AttributeError:
+            if delta_nu > 0.:
+                warnings.warn('Assuming delta_nu is in MHz')
+            delta_nu = delta_nu * units.MHz
 
         nu21_ref_unit = nu21_ref * units.MHz
 

@@ -77,14 +77,18 @@ def test_get_p21_positive_and_finite(camb_pee_model):
 
 
 @pytest.mark.slow
-def test_get_cl21_requires_quantity_delta_nu(camb_pee_model):
-    # theory.py's get_cl21 requires delta_nu as an astropy Quantity, while
-    # get_tau_21_cross/get_BB_21_cross accept a bare float -- a pre-existing
-    # inconsistency, intentionally not "fixed" as part of the cross-forecast
-    # port (out of scope, behavior-changing to tested physics). This test
-    # documents/pins the asymmetry as expected current behavior.
-    with pytest.raises(AttributeError):
-        camb_pee_model.get_cl21(7.0, np.array([500., 1000.]), Dells=True, delta_nu=0.)
+def test_delta_nu_float_or_quantity(camb_pee_model):
+    # get_cl21, get_tau_21_cross and get_BB_21_cross all accept delta_nu
+    # either as a bare float (in MHz) or as an astropy Quantity.
+    ells = np.array([500., 1000.])
+    for func in (camb_pee_model.get_cl21,
+                 camb_pee_model.get_tau_21_cross,
+                 camb_pee_model.get_BB_21_cross):
+        for dnu in (0., 8.):
+            out_float = func(7.0, ells, Dells=True, delta_nu=dnu)
+            out_qty = func(7.0, ells, Dells=True, delta_nu=dnu * units.MHz)
+            assert out_float.unit == out_qty.unit
+            np.testing.assert_allclose(out_float.value, out_qty.value)
 
 
 @pytest.mark.slow
