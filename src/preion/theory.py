@@ -1493,77 +1493,83 @@ class Pee_model:
             delta_nu = delta_nu * units.MHz
 
         nu21_ref_unit = nu21_ref * units.MHz
+        ells = np.atleast_1d(ells)
+        prefac = (
+            constants.sigma_T.si  # Thomson cross section [m2]
+            * (self.nh / units.m**3)  # baryon nb density [m-3]
+            * self.T0(z21)
+        )
 
-        if delta_nu == 0.:
-            zlin = np.linspace(z21-0.1, z21+0.2, nz)        
-        else:
+        if delta_nu != 0.:
             nu21 = nu21_ref_unit / (1. + z21)  # MHz
             numax = nu21 + delta_nu/2.
             numin = nu21 - delta_nu/2.
             zmax = (nu21_ref_unit / numin) - 1.
             zmin = (nu21_ref_unit / numax) - 1.
             zlin = np.linspace(zmin.value-0.1, zmax.value+0.2, nz)
-        ells = np.atleast_1d(ells)
-        kmax_ells = np.max(ells) / cos.comoving_distance(zlin.min()).value
+            kmax_ells = np.max(ells) / cos.comoving_distance(zlin.min()).value
+        else:
+            kmax_ells = np.max(ells) / cos.comoving_distance(z21).value
 
         if not self.has_camb_run:
             warnings.warn('Re-running CAMB...')
             self.run_camb(kmax_pk=min(kmax_ells, kmax_camb))
 
-        W21_zlin = np.zeros_like(zlin) * 1. / units.MHz
-        iz21 = np.argmin(np.abs(zlin - z21))
-
-        if delta_nu == 0.:
-            W21_zlin[iz21] = 1. / units.MHz
-        else:
+        if delta_nu != 0.:
+            W21_zlin = np.zeros_like(zlin) * 1. / units.MHz
+            iz21 = np.argmin(np.abs(zlin - z21))
             nu_integ = nu21_ref_unit / (1. + zlin)  # MHz
-            # print(f'{delta_nu:.2f}, {np.abs(np.diff(nu_integ)[iz21]):.2f}')
             if np.abs(np.diff(nu_integ)[iz21]) > delta_nu:
                 raise ValueError('dnu smaller than zlin resolution '
                                  f'({delta_nu:.2f}, {np.abs(np.diff(nu_integ)[iz21]):.2f}), '
                                  'increase nz.')
             mask = (zlin < zmax) & (zlin >= zmin)
             W21_zlin[mask] = 1./(numax-numin)  # unit T
-        W21_zlin *= nu21_ref_unit * cos.H(zlin).si / (1+zlin)**2 / constants.c.si  # units L-1
-        W21_zlin = W21_zlin.to(1./units.Mpc)
-        W21_zlin /= trapz(W21_zlin, cos.comoving_distance(zlin))
+            W21_zlin *= nu21_ref_unit * cos.H(zlin).si / (1+zlin)**2 / constants.c.si  # units L-1
+            W21_zlin = W21_zlin.to(1./units.Mpc)
+            W21_zlin /= trapz(W21_zlin, cos.comoving_distance(zlin))
 
-        # Define integration ranges
-        k_zlin = ells[:, None] / cos.comoving_distance(zlin).value  # [Mpc-1]
-        if (k_zlin.min() < kmin_camb) or (k_zlin.max() > kmax_camb):
-            raise ValueError("Extrapolating the matter PK too far.")
+            # Define integration ranges
+            k_zlin = ells[:, None] / cos.comoving_distance(zlin).value  # [Mpc-1]
+            if (k_zlin.min() < kmin_camb) or (k_zlin.max() > kmax_camb):
+                raise ValueError("Extrapolating the matter PK too far.")
 
-        Pee_zlin = self.Pee(k_zlin, zlin)
-        self.check_ps(Pee_zlin)
+            Pee_zlin = self.Pee(k_zlin, zlin)
+            self.check_ps(Pee_zlin)
 
-        Pbb_zlin = self.bdH(k_zlin) * self.Pk(k_zlin, zlin)
-        self.check_ps(Pbb_zlin)
+            Pbb_zlin = self.bdH(k_zlin) * self.Pk(k_zlin, zlin)
+            self.check_ps(Pbb_zlin)
 
-        prefac = (
-            constants.c.si  # speed of light [m.s-1]
-            * constants.sigma_T.si  # Thomson cross section [m2]
-            * (self.nh / units.m**3)  # baryon nb density [m-3]
-            * self.T0(z21)
-        )
+            # Compute C_tau(ell) integrand, unit 1
+            C_ell_tau21_integrand = (
+                constants.c.si  # speed of light [m.s-1]
+                * prefac.si
+                * self.xe(zlin)
+                * (1. + zlin) ** 2
+                / cos.H(zlin).si
+                / cos.comoving_distance(zlin)**2
+                * [Pbb_zlin - self.xe(zlin) / self.f * Pee_zlin] * (units.Mpc)**3
+                * W21_zlin.to(1./units.Mpc)
+            )[0]
 
-        # Compute C_tau(ell) integrand, unit 1
-        C_ell_tau21_integrand = (
-            prefac.si
-            * self.xe(zlin)
-            * (1. + zlin) ** 2
-            / cos.H(zlin).si
-            / cos.comoving_distance(zlin)**2
-            * [Pbb_zlin - self.xe(zlin) / self.f * Pee_zlin] * (units.Mpc)**3
-            * W21_zlin.to(1./units.Mpc)
-        )[0]
+            # Compute C_kSZ(ell), no units
+            C_ells = np.array(
+                [trapz(C_ell_tau21_integrand[i].value, zlin)
+                 for i in range(ells.size)]
+            )
+            C_ells *= C_ell_tau21_integrand.unit
 
-        # Compute C_kSZ(ell), no units
-        C_ells = np.array(
-            [trapz(C_ell_tau21_integrand[i].value, zlin)
-             for i in range(ells.size)]
-        )
+        else:
+            # Dirac delta in frequency: the line-of-sight integral collapses
+            # to the integrand evaluated at z21 (the c/H(z) Jacobian cancels)
+            k = ells / cos.comoving_distance(z21).value
+            Pee_z21 = self.Pee(k, z21)
+            Pbb_z21 = self.bdH(k) * self.Pk(k, z21)
+            local_z_factor = prefac.to(units.uK/units.Mpc) * self.xe(z21) * (1.+z21)**2
+            C_ells = (local_z_factor * (Pbb_z21 - self.xe(z21) / self.f * Pee_z21) * (units.Mpc)**3
+                      / cos.comoving_distance(z21)**2)
+
         self.check_result(C_ells)
-        C_ells *= C_ell_tau21_integrand.unit
 
         if not Dells:
             return C_ells.to(units.uK)
