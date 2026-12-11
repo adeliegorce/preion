@@ -1543,7 +1543,7 @@ class Pee_model:
             * (1. + zlin) ** 2
             / cos.H(zlin).si
             / cos.comoving_distance(zlin)**2
-            * [Pbb_zlin - self.xe(zlin) * Pee_zlin] * (units.Mpc)**3
+            * [Pbb_zlin - self.xe(zlin) / self.f * Pee_zlin] * (units.Mpc)**3
             * W21_zlin.to(1./units.Mpc)
         )[0]
 
@@ -1668,7 +1668,7 @@ class Pee_model:
             / cos.H(zlin).si
             / cos.comoving_distance(zlin)**2
             * np.exp(-2. * self.xe2tau(zlin)[None, :])
-            * [Pbb_zlin - self.xe(zlin) * Pee_zlin] * (units.Mpc)**3
+            * [Pbb_zlin - self.xe(zlin) / self.f * Pee_zlin] * (units.Mpc)**3
             * W21_zlin.to(1./units.Mpc)
         )[0]
 
