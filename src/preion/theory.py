@@ -625,7 +625,7 @@ class Pee_model:
         if self.asym_h_reion:
             pars.Reion.dz = self.dz_h
         else:
-            pars.delta_redshift = self.dz_h
+            pars.Reion.delta_redshift = self.dz_h
         pars.Reion.redshift = self.zre_h
         # pars.Reion.optical_depth = self.tau
         pars.set_dark_energy()
