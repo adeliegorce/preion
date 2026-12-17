@@ -159,3 +159,66 @@ def test_get_primary_spectra_column_layout_consistent(fast_pee_model):
 @pytest.mark.slow
 def test_get_primary_spectra_default_ells(fast_pee_model):
     assert fast_pee_model.get_primary_spectra().shape == (2001, 5)
+
+
+# --- scattering B-modes (issue #2) ---
+
+_BB_ELLS = np.array([100, 500, 1000])
+
+
+@pytest.fixture(scope="module")
+def fiducial_camb_model():
+    from astropy import cosmology
+    from preion.forecast.utils import _build_fiducial_model
+    return _build_fiducial_model([7.0, 1.5, 3.7, 0.10], cosmology.Planck18, False)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("signal, empty_col", [("patchy", 1), ("late-time", 0)])
+def test_scattering_B_modes_single_component(fiducial_camb_model, signal, empty_col):
+    bb = fiducial_camb_model.get_scattering_B_modes(_BB_ELLS, signal=signal, Dells=True)
+    assert bb.shape == (_BB_ELLS.size, 2)
+    assert np.all(bb[:, empty_col] == 0.)
+    assert np.all(bb[:, 1 - empty_col] > 0.)
+
+
+@pytest.mark.slow
+def test_scattering_B_modes_components_consistent(fiducial_camb_model):
+    both = fiducial_camb_model.get_scattering_B_modes(_BB_ELLS, signal='both', Dells=True)
+    patchy = fiducial_camb_model.get_scattering_B_modes(_BB_ELLS, signal='patchy', Dells=True)
+    late = fiducial_camb_model.get_scattering_B_modes(_BB_ELLS, signal='late-time', Dells=True)
+    # same mask (z >= zend) for the patchy part
+    np.testing.assert_allclose(both[:, 0], patchy[:, 0], rtol=1e-12)
+    # 'both' late-time = total - patchy also holds the trapezoid straddling
+    # zend, which the standalone late-time integral (z < zend) does not
+    assert np.all(late[:, 1] <= both[:, 1])
+    np.testing.assert_allclose(late[:, 1], both[:, 1], rtol=0.05)
+
+
+@pytest.mark.slow
+def test_scattering_B_modes_scale_as_Qrms_squared(fiducial_camb_model):
+    bb1 = fiducial_camb_model.get_scattering_B_modes(_BB_ELLS, signal='both', Qrms=17.)
+    bb2 = fiducial_camb_model.get_scattering_B_modes(_BB_ELLS, signal='both', Qrms=34.)
+    np.testing.assert_allclose(bb2, 4. * bb1, rtol=1e-12)
+
+
+@pytest.mark.slow
+def test_B_modes_reference_values(fiducial_camb_model):
+    """Reference D_ell^BB [uK^2] for the fiducial model
+    zre=7, dz=1.5, alpha0=3.7, kappa=0.10 (Planck18 cosmology, Qrms=17 uK),
+    at ell = 100, 500, 1000. The scattering total was computed with the code
+    *before* the issue #2 fix (and must be unchanged by it); the per-component
+    and total (scattering + screening) values were recorded after the fix,
+    on 2026-12-17. Regression anchors, not an independent physics check."""
+    rtol = 1e-3
+    scat_total_ref = np.array([8.5473119363e-07, 6.1162765370e-06, 1.1557343820e-05])
+    scat_patchy_ref = np.array([1.5360678667e-07, 2.7081979441e-06, 6.7685247478e-06])
+    scat_late_ref = np.array([7.0112440696e-07, 3.4080785929e-06, 4.7888190727e-06])
+    total_bb_ref = np.array([1.2990441268e-06, 1.5187765561e-05, 3.3898932457e-05])
+
+    both = fiducial_camb_model.get_scattering_B_modes(_BB_ELLS, signal='both', Qrms=17., Dells=True)
+    np.testing.assert_allclose(both.sum(axis=1), scat_total_ref, rtol=rtol)
+    np.testing.assert_allclose(both[:, 0], scat_patchy_ref, rtol=rtol)
+    np.testing.assert_allclose(both[:, 1], scat_late_ref, rtol=rtol)
+    np.testing.assert_allclose(
+        fiducial_camb_model.get_B_modes(_BB_ELLS, Dells=True, Qrms=17.), total_bb_ref, rtol=rtol)

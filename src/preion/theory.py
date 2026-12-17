@@ -1321,14 +1321,16 @@ class Pee_model:
                 Default is patchy.
             Dells: boolean
                 If True, give the results in terms of
-                D(l) = l(l+1)Cl/2/pi.
-                Default is False.
+                D(l) = l(l+1)Cl/2/pi, else raw C_ell.
+                Default is True.
             Qrms: float
                 rms of the primary quadrupole, in uK, taken constant
                 with redshift. Default is 17uK.
         Outputs
         ------
-            Tuple of (patchy, late-time) B-mode power at ell, in uK2.
+            Array of shape (n_ells, 2): (patchy, late-time) B-mode power
+            at ell, in uK2 (D_ell or C_ell depending on `Dells`). The
+            column not requested by `signal` is zero.
         """
 
         if signal == "late-time":
@@ -1377,13 +1379,14 @@ class Pee_model:
             / cos.comoving_distance(z_integ).si**2
             * Pee_z_integ * (units.Mpc).si**3
             * np.exp(-2. * self.tau_z_integ)
+            * Qrms**2  # rms of the primary quadrupole [uK]
         )
 
-        # Compute C_kSZ(ell), no units
+        # Compute C_BB(ell) over the requested redshift range, in uK2
         result = np.array(
-            [trapz(C_ell_BB_integrand[i], z_integ[g])
+            [trapz(C_ell_BB_integrand[i][g], z_integ[g])
              for i in range(ells.size)]
-        ) * Qrms**2  # rms of the primary quadrupole [uK]
+        )
         self.check_result(result)
 
         if signal == "both":
