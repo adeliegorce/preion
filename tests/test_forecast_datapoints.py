@@ -8,8 +8,9 @@ pytest.importorskip("preion.forecast.datapoints")
 
 from preion.forecast.datapoints import (
     make_autos_datapoints, load_cross_datapoints, make_cross_datapoints,
-    _build_fiducial_model, _tautau_signal_and_noise,
+    _tautau_signal_and_noise,
 )
+from preion.forecast.utils import _build_fiducial_model
 
 
 def test_packaged_datapoints_shapes(packaged_datapoints):

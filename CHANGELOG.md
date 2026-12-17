@@ -10,7 +10,8 @@ Fixes for the minor bugs collected in #8:
   crash (#10); output always has 5 columns `[ell, TT, EE, TE, BB]` (#11).
   Note: with a single `ells` value the result now also has a BB column.
 - MCMC (`run_mcmc`) and prior-cache (`generate_prior_cache`) models are built
-  at `theta_true` instead of `Pee_model` defaults, so the cached primary CMB
+  at `theta_true` instead of `Pee_model` defaults (via `_build_fiducial_model`,
+  moved to `preion.forecast.utils`), so the cached primary CMB
   spectra (and the `tau_prior` mean) correspond to the fiducial model;
   the caching behaviour is documented (#12).
 - `get_lbins`: `dells` are the actual bin widths, after clipping (narrower
@@ -23,8 +24,7 @@ Fixes for the minor bugs collected in #8:
   (#18).
 - `parameters.blobnames`: missing comma (#19).
 - `preion-read-mcmc --with-zend` no longer mutates `read_mcmc.PARAM_NAMES`
-  (#20); `preion-compare-mcmc` derives the z_end axis range from the priors
-  instead of a hardcoded (3, 8.5) (#21).
+  (#20).
 - `run_mcmc` draws initial walkers that satisfy `zend_prior` (#22).
 
 ## 0.2.0

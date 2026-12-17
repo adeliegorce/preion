@@ -14,10 +14,24 @@ from scipy.interpolate import interp1d, RegularGridInterpolator
 from plancklens import utils as plancklens_utils, qresp, nhl
 
 from ..parameters import nu21_ref, telescope_specs
+from ..theory import Pee_model
 
 logger = logging.getLogger(__name__)
 
 _SENSITIVITY_DIR = os.path.join(os.path.dirname(__file__), "sensitivity_21cm")
+
+
+def _build_fiducial_model(theta, cos, use_ksz_emulator):
+    """Build the fiducial Pee_model (with a fresh CAMB run) from
+    theta = [zre_h, dz_h, alpha0, kappa] (kappa in linear units). Shared by
+    make_autos_datapoints/make_cross_datapoints, run_mcmc and
+    generate_prior_cache."""
+    return Pee_model(
+        zre_h=theta[0], dz_h=theta[1],
+        alpha0=theta[2], kappa=theta[3],
+        h=cos.h, Ob_0=cos.Ob0, Om_0=cos.Om0,
+        verbose=False, run_camb=True,
+        use_ksz_emulator=use_ksz_emulator)
 
 
 def get_lbins(tel_tau, lbin_edges=None):

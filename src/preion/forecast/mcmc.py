@@ -12,11 +12,10 @@ from astropy import cosmology, units
 from ..parameters import props, telescope_specs
 from .config import build_ells, load_config, run_label, setup_logging, CROSS_DATA
 from .datapoints import (
-    _build_fiducial_model,
     load_autos_datapoints, make_autos_datapoints,
     load_cross_datapoints, make_cross_datapoints,
 )
-from .utils import get_lbins, invert_covariance, lower_limit, gaussian_prior
+from .utils import _build_fiducial_model, get_lbins, invert_covariance, lower_limit, gaussian_prior
 
 logger = logging.getLogger(__name__)
 

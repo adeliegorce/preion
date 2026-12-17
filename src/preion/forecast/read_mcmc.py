@@ -15,7 +15,7 @@ from tqdm import tqdm
 
 from . import datapoints, mcmc
 from .config import cfg_title, load_config, run_label, setup_logging, truncate_log_at_marker, CROSS_DATA
-from .utils import gaussian_prior, lower_limit
+from .utils import _build_fiducial_model, gaussian_prior, lower_limit
 from ..parameters import priors
 
 PARAM_NAMES = ["zre", "dz", "alpha0", "kappa"]
@@ -268,7 +268,7 @@ def generate_prior_cache(cfg, nrand=1000, out_path=None):
 
     cos = cosmology.Planck18
     # built at the fiducial theta so the cached primary CMB spectra match it
-    preion_model = datapoints._build_fiducial_model(cfg["theta_true"], cos, use_ksz_emulator)
+    preion_model = _build_fiducial_model(cfg["theta_true"], cos, use_ksz_emulator)
     preion_model.run_camb = False
 
     box = [list(p) for p in priors]
@@ -395,13 +395,7 @@ def compare_main(argv=None):
 
     truths = _theta_true(ref_cfg)
     truths += [truths[0] - truths[1]]  # zend
-    # z_end = zre - dz range allowed by the box priors (and the reference
-    # config's zend_prior lower limit, if any)
-    zend_lo = priors[0][0] - priors[1][1]
-    if ref_cfg.get("zend_prior") is not None:
-        zend_lo = max(zend_lo, ref_cfg["zend_prior"])
-    zend_hi = priors[0][1] - priors[1][0]
-    priors2 = priors + [(zend_lo, zend_hi)]
+    priors2 = priors + [(3., 8.5)]
     if ref_cfg["log_kappa"]:
         priors2[-2] = (-1.30, -0.40)
     theta_labels = _theta_labels(ref_cfg) + [r'$z_\mathrm{end}$']

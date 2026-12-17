@@ -5,26 +5,13 @@ import numpy as np
 from astropy import cosmology, units
 from scipy.interpolate import interp1d
 
-from ..theory import Pee_model
 from .utils import (
-    sample_var, noise, get_lbins, tau_noise, get_cls_for_tau_noise,
+    _build_fiducial_model, sample_var, noise, get_lbins, tau_noise, get_cls_for_tau_noise,
     get_sensitivity, get_cl21_noise, get_fsky_21cm,
 )
 from ..parameters import telescope_specs
 
 logger = logging.getLogger(__name__)
-
-
-def _build_fiducial_model(theta, cos, use_ksz_emulator):
-    """Build the fiducial Pee_model (with a fresh CAMB run) from
-    theta = [zre_h, dz_h, alpha0, kappa]. Shared by make_autos_datapoints
-    and make_cross_datapoints."""
-    return Pee_model(
-        zre_h=theta[0], dz_h=theta[1],
-        alpha0=theta[2], kappa=theta[3],
-        h=cos.h, Ob_0=cos.Ob0, Om_0=cos.Om0,
-        verbose=False, run_camb=True,
-        use_ksz_emulator=use_ksz_emulator)
 
 
 def _tautau_signal_and_noise(preion_model, tel_tau, ells, seed=None):

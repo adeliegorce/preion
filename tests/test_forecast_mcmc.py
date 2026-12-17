@@ -5,7 +5,8 @@ from astropy import cosmology
 pytest.importorskip("preion.forecast.mcmc")
 
 from preion.forecast import mcmc
-from preion.forecast.datapoints import make_cross_datapoints, _build_fiducial_model
+from preion.forecast.datapoints import make_cross_datapoints
+from preion.forecast.utils import _build_fiducial_model
 from preion.forecast.utils import invert_covariance
 
 
