@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- New `Pee_model.x_HII(z)`: the hydrogen ionised fraction (from `xe_recomb`
+  to 1), with `xe(z) = x_HII + fHe x_h + x_HeII` (values of `xe`
+  unchanged). `Pee` and the 21cm neutral fraction in `get_p21`/`get_cl21`,
+  `get_tau_21_cross` and `get_BB_21_cross` now use `x_HII` instead of
+  `xe / f`, which was capped at ~0.93 before HeII reionisation when
+  `helium2=True` (#4). The 21cm signal and its crosses now vanish after
+  reionisation, the 21cm power rises by ~5-15% during it, and kSZ, tau-tau
+  and B-modes shift by a few percent. The packaged tutorial datapoints were
+  generated with the previous model.
 - `Pee_model.get_scattering_B_modes`: `signal='patchy'` (the default) and
   `'late-time'` no longer crash, and with `signal='both'` both components
   include the `Qrms**2` factor (the patchy one was ~290x too small, the
