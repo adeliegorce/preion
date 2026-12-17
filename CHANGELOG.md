@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `Pee_model.get_scattering_B_modes`: `signal='patchy'` (the default) and
+  `'late-time'` no longer crash, and with `signal='both'` both components
+  include the `Qrms**2` factor (the patchy one was ~290x too small, the
+  late-time one too large). The total, and hence `get_B_modes`, is
+  unchanged (#2).
+
 Fixes for the minor bugs collected in #8:
 
 - `Pee_model.get_ksz` with the emulator and `Dells=False`: correct D_ell to
