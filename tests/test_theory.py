@@ -20,6 +20,32 @@ def test_xe_monotonic_in_redshift(fast_pee_model):
     assert xe.max() <= 1. + fast_pee_model.f + 1e-6  # allow for helium double-reionisation bump
 
 
+@pytest.mark.parametrize("kw", [
+    dict(), dict(asym_h_reion=False), dict(helium2=False), dict(zre_h=8.5, dz_h=0.3),
+])
+def test_x_HII_is_hydrogen_ionised_fraction(kw):
+    m = Pee_model(run_camb=False, **kw)
+    z = np.linspace(0., 30., 3001)
+    x = m.x_HII(z)
+    assert np.all((x >= 0.) & (x <= 1.))
+    if m.asym_h_reion:
+        # fully ionised below z_end, whatever the HeII state (#4)
+        np.testing.assert_allclose(x[z < m.zend_h], 1., rtol=1e-12)
+    else:
+        # the tanh history only tends to 1 (not capped at (1+fHe)/f ~ 0.93)
+        assert m.x_HII(0.)[0] > 0.99
+    # midpoint of hydrogen reionisation
+    np.testing.assert_allclose(m.x_HII(m.zre_h), 0.5, atol=2e-4)
+    # x_e = (1 + fHe) x_HII + HeII electrons
+    np.testing.assert_allclose(m.xe(z), (1. + m.fHe) * x + m._x_heii(z), rtol=1e-12)
+
+
+def test_x_HII_equals_xe_without_helium():
+    m = Pee_model(run_camb=False, helium=False, helium2=False)
+    z = np.linspace(0., 30., 301)
+    np.testing.assert_allclose(m.x_HII(z), m.xe(z), rtol=1e-12)
+
+
 def test_xe2tau_matches_init_tau(fast_pee_model):
     z = np.linspace(0, 30, 3000)
     tau_of_z = fast_pee_model.xe2tau(z)
@@ -66,6 +92,19 @@ def camb_pee_model():
         zre_h=7.0, dz_h=1.5, alpha0=3.7, kappa=0.10,
         verbose=False, run_camb=True,
     )
+
+
+@pytest.mark.slow
+def test_pee_and_21cm_after_reionisation(camb_pee_model):
+    # below z_end hydrogen is fully ionised (x_HII = 1): Pee is the biased
+    # matter power, and the 21cm signal and its cross with tau vanish (#4)
+    z = camb_pee_model.zend_h - 0.5
+    k = np.logspace(-2, 0, 20)
+    np.testing.assert_allclose(
+        camb_pee_model.Pee(k, z), camb_pee_model.bdH(k) * camb_pee_model.Pk(k, z), rtol=1e-12)
+    np.testing.assert_allclose(camb_pee_model.get_p21(k, z, mK=True), 1e-36)
+    cross = camb_pee_model.get_tau_21_cross(z, np.array([500., 1000.]), delta_nu=0.)
+    np.testing.assert_allclose(cross.value, 0., atol=1e-12)
 
 
 @pytest.mark.slow
@@ -206,15 +245,16 @@ def test_scattering_B_modes_scale_as_Qrms_squared(fiducial_camb_model):
 def test_B_modes_reference_values(fiducial_camb_model):
     """Reference D_ell^BB [uK^2] for the fiducial model
     zre=7, dz=1.5, alpha0=3.7, kappa=0.10 (Planck18 cosmology, Qrms=17 uK),
-    at ell = 100, 500, 1000. The scattering total was computed with the code
-    *before* the issue #2 fix (and must be unchanged by it); the per-component
-    and total (scattering + screening) values were recorded after the fix,
-    on 2026-12-17. Regression anchors, not an independent physics check."""
+    at ell = 100, 500, 1000. Recorded on 2026-12-17 after the issue #4 fix
+    (Pee weighted by the hydrogen ionised fraction x_HII), which shifted
+    them by 0.4-7% from the issue #2 values; the scattering total before
+    #2 was unchanged by that fix. Regression anchors, not an independent
+    physics check."""
     rtol = 1e-3
-    scat_total_ref = np.array([8.5473119363e-07, 6.1162765370e-06, 1.1557343820e-05])
-    scat_patchy_ref = np.array([1.5360678667e-07, 2.7081979441e-06, 6.7685247478e-06])
-    scat_late_ref = np.array([7.0112440696e-07, 3.4080785929e-06, 4.7888190727e-06])
-    total_bb_ref = np.array([1.2990441268e-06, 1.5187765561e-05, 3.3898932457e-05])
+    scat_total_ref = np.array([8.4925507411e-07, 5.7654037168e-06, 1.1048617762e-05])
+    scat_patchy_ref = np.array([1.5042934141e-07, 2.5973952094e-06, 6.6440067436e-06])
+    scat_late_ref = np.array([6.9882573270e-07, 3.1680085074e-06, 4.4046110186e-06])
+    total_bb_ref = np.array([1.2753094774e-06, 1.4507735965e-05, 3.2849161174e-05])
 
     both = fiducial_camb_model.get_scattering_B_modes(_BB_ELLS, signal='both', Qrms=17., Dells=True)
     np.testing.assert_allclose(both.sum(axis=1), scat_total_ref, rtol=rtol)

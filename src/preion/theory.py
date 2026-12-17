@@ -426,12 +426,88 @@ class Pee_model:
     def __setstate__(self, state):
         self.__dict__.update(state)
 
+    def _x_h(self, z):
+        """
+        Hydrogen reionisation history x_h(z), from 0 (neutral) to 1 (fully
+        ionised), without the residual ionisation floor: the
+        redshift-asymmetric power law of Douspis+2015 if
+        `self.asym_h_reion`, else a CAMB-like tanh in (1+z)^1.5.
+        Only meaningful for z < z_early (see `xe`/`x_HII`).
+        """
+        z = np.atleast_1d(z)
+        if self.asym_h_reion:
+            x_h = np.ones_like(z, dtype=float)
+            m = z > self.zend_h
+            x_h[m] = np.abs((self.z_early - z[m]) / (self.z_early - self.zend_h)) ** self.alpha_xe
+        else:
+            deltay = 1.5 * np.sqrt(1 + self.zre_h) * self.dz_h
+            xod = ((1 + self.zre_h) ** 1.5 - (1 + z) ** 1.5) / deltay
+            x_h = (np.tanh(xod) + 1.0) / 2.0
+        return x_h
+
+    def _x_heii(self, z):
+        """
+        Free electrons per hydrogen atom from the second (HeII -> HeIII)
+        helium reionisation, a tanh centred on `helium_fullreion_redshift`
+        (from parameters.py). Zero if `self.helium2` is False, and for
+        z >= z_early.
+        """
+        z = np.atleast_1d(z)
+        if not self.helium2:
+            return np.zeros_like(z, dtype=float)
+        assert self.helium, (
+            "Need to set both He reionisation "
+            "to True, cannot have HeII without HeI"
+        )
+        deltayHe2 = (
+            1.5
+            * np.sqrt(1 + helium_fullreion_redshift)
+            * helium_fullreion_deltaredshift
+        )
+        VarMid2 = (1.0 + helium_fullreion_redshift) ** 1.5
+        xod2 = (VarMid2 - (1.0 + z) ** 1.5) / deltayHe2
+        x_heii = (self.fHe - self.xe_recomb) * (np.tanh(xod2) + 1.0) / 2.0
+        return np.where(z < self.z_early, x_heii, 0.)
+
+    def x_HII(self, z):
+        """
+        Ionised fraction of hydrogen, between ~0 and 1.
+
+        Helium is singly ionised together with hydrogen, so the H + HeI
+        part of the free-electron fraction is
+            x_e - x_HeII = (1 + fHe - xe_recomb) * x_h + xe_recomb,
+        which reaches 1 + fHe when hydrogen is fully ionised. Normalising
+        by (1 + fHe) gives the fraction of ionised hydrogen, which is
+        exactly 1 once x_h = 1 (i.e. below z_end), whatever the state of
+        HeII reionisation, and ~xe_recomb/(1+fHe) before reionisation.
+
+        This is the ionised fraction that enters the neutral hydrogen
+        fraction 1 - x_HII of the 21cm signal, and the weights of the
+        patchy and late-time terms of the electron power spectrum `Pee`
+        (Gorce+2020 fit W(k, x) with x between 0 and 1). Using
+        x_e / f instead, with f = 1 + 2 fHe, would cap it at
+        (1 + fHe) / (1 + 2 fHe) ~ 0.93 before HeII reionisation (issue #4).
+
+        Parameters
+        ----------
+            z: (array of) float(s)
+                Redshift(s).
+        """
+        z = np.atleast_1d(z)
+        x_h_hei = (1.0 + self.fHe - self.xe_recomb) * self._x_h(z) + self.xe_recomb
+        return np.where(z < self.z_early, x_h_hei, self.xe_recomb) / (1.0 + self.fHe)
+
     def xe(self, z):
         """
-        Computes model's reionisation history.
+        Computes model's reionisation history: free electrons per hydrogen
+        atom, x_e = n_e / n_H.
 
-        The redshift-asymmetric parameterisation of xe(z) in Douspis+2015
-        and the class parameters are used.
+        x_e = (1 + fHe) * x_HII + x_HeII, i.e. hydrogen and singly-ionised
+        helium (`x_HII`, which follows the redshift-asymmetric
+        parameterisation of Douspis+2015, or a tanh, see `_x_h`) plus the
+        second helium reionisation (`_x_heii`). It reaches 1 + fHe after
+        hydrogen reionisation and 1 + 2 fHe = self.f after HeII
+        reionisation, and equals xe_recomb above z_early.
 
         Parameters
         ----------
@@ -439,39 +515,7 @@ class Pee_model:
                 Redshift range used to compute the ionisation history.
         """
         z = np.atleast_1d(z)
-        if self.asym_h_reion:
-            xe_h = np.ones_like(z)
-            # H reionisation
-            m = z > self.zend_h
-            xe_h[m] = np.abs((self.z_early - z[m]) / (self.z_early - self.zend_h)) ** self.alpha_xe
-        else:
-            deltay = 1.5 * np.sqrt(1 + self.zre_h) * self.dz_h
-            xod = ((1 + self.zre_h) ** 1.5 - (1 + z) ** 1.5) / deltay
-            xe_h = (np.tanh(xod) + 1.0) / 2.0
-
-        # add first He reionisation if needed
-        xe = (1.0 + self.fHe - self.xe_recomb) * xe_h
-
-        # add second He reionisation
-        if self.helium2:
-            assert self.helium, (
-                "Need to set both He reionisation "
-                "to True, cannot have HeII without HeI"
-            )
-            a = np.divide(1, z + 1.0)
-            deltayHe2 = (
-                1.5
-                * np.sqrt(1 + helium_fullreion_redshift)
-                * helium_fullreion_deltaredshift
-            )
-            VarMid2 = (1.0 + helium_fullreion_redshift) ** 1.5
-            xod2 = (VarMid2 - 1.0 / a**1.5) / deltayHe2
-            tgh2 = np.tanh(xod2)  # check if xod<100
-            xe += (self.fHe - self.xe_recomb) * (tgh2 + 1.0) / 2.0
-        # Ensure continuity of the function
-        x = np.where(z < self.z_early, xe + self.xe_recomb, self.xe_recomb)
-
-        return x
+        return (1.0 + self.fHe) * self.x_HII(z) + self._x_heii(z)
 
     def xe2tau(self, z):
         """
@@ -569,8 +613,14 @@ class Pee_model:
             )
             self.run_camb(kmax_pk=kmax_pk)
 
-        Pee = (self.f - self.xe(z)) / self.f * self.W(k, self.xe(z))
-        Pee += self.xe(z) / self.f * self.bdH(k) * self.Pk(k, z)
+        # Weights of the patchy (W, ionised bubbles) and late-time (biased
+        # matter) terms use the hydrogen ionised fraction x_HII, which
+        # reaches 1 at z_end: Pee is then exactly b^2 P_dd after
+        # reionisation. W is evaluated at x_HII, the 0-1 ionised fraction of
+        # the Gorce+2020 fit (not x_e, which exceeds 1 with helium).
+        x = self.x_HII(z)
+        Pee = (1.0 - x) * self.W(k, x)
+        Pee += x * self.bdH(k) * self.Pk(k, z)
 
         return Pee
 
@@ -1051,8 +1101,11 @@ class Pee_model:
                 return self.Cl_to_Dl(ells, C_ells)
 
     def get_p21(self, k, z, mK=True, log=False, pk_units=True):
-        P21 = (1.0 - 2.0 * self.xe(z) / self.f) * self.bdH(k) * self.Pk(k, z)
-        P21 += (self.xe(z) / self.f) ** 2 * self.Pee(k, z)
+        # delta_21 ~ delta_b - x_HII * delta_e (neutral hydrogen fraction
+        # 1 - x_HII), with P_be ~ P_bb = b^2 P_dd
+        x = self.x_HII(z)
+        P21 = (1.0 - 2.0 * x) * self.bdH(k) * self.Pk(k, z)
+        P21 += x ** 2 * self.Pee(k, z)
         if not pk_units:
             P21 *= k ** 3 / 2.0 / np.pi**2
         if mK:
@@ -1570,7 +1623,7 @@ class Pee_model:
                 * (1. + zlin) ** 2
                 / cos.H(zlin).si
                 / cos.comoving_distance(zlin)**2
-                * [Pbb_zlin - self.xe(zlin) / self.f * Pee_zlin] * (units.Mpc)**3
+                * [Pbb_zlin - self.x_HII(zlin) * Pee_zlin] * (units.Mpc)**3
                 * W21_zlin.to(1./units.Mpc)
             )[0]
 
@@ -1588,7 +1641,7 @@ class Pee_model:
             Pee_z21 = self.Pee(k, z21)
             Pbb_z21 = self.bdH(k) * self.Pk(k, z21)
             local_z_factor = prefac.to(units.uK/units.Mpc) * self.xe(z21) * (1.+z21)**2
-            C_ells = (local_z_factor * (Pbb_z21 - self.xe(z21) / self.f * Pee_z21) * (units.Mpc)**3
+            C_ells = (local_z_factor * (Pbb_z21 - self.x_HII(z21) * Pee_z21) * (units.Mpc)**3
                       / cos.comoving_distance(z21)**2)
 
         self.check_result(C_ells)
@@ -1711,7 +1764,7 @@ class Pee_model:
             / cos.H(zlin).si
             / cos.comoving_distance(zlin)**2
             * np.exp(-2. * self.xe2tau(zlin)[None, :])
-            * [Pbb_zlin - self.xe(zlin) / self.f * Pee_zlin] * (units.Mpc)**3
+            * [Pbb_zlin - self.x_HII(zlin) * Pee_zlin] * (units.Mpc)**3
             * W21_zlin.to(1./units.Mpc)
         )[0]
 
