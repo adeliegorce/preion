@@ -638,10 +638,10 @@ class Pee_model:
 
         Parameters
         ----------
-            ells: list of ints
+            ells: int or list of ints
                 ells to compute the spectra over.
-                If len(ells) == 1, use np.arange(0, ells[0]).
-                If None, use np.arange(0, 2000).
+                If a single value, use np.arange(0, ells + 1).
+                If None, use np.arange(0, 2001).
             results: CAMB.results object
                 Can be fed to avoid computing results twice. If None,
                 defaults to the model's cached `self.results` (from
@@ -664,20 +664,30 @@ class Pee_model:
 
         Outputs
         -------
-            CMB_Cells: array of floats of shape ((ells.size, 4).
+            CMB_Cells: array of floats of shape (n_ells, 5).
             First column is ells.
             Second column is TT.
             Third column is EE.
             Fourth column is TE.
             Fifth column is BB.
+
+        Note: when `results` is None, the spectra are cached per
+        (lmax, unit, Dells, lens_potential_accuracy) and are NOT recomputed
+        when the reionisation parameters change afterwards (recomputing them
+        costs ~10 s per call). They are therefore frozen at the reionisation
+        history the cache was filled with -- e.g. the fiducial model in the
+        MCMC. Pass `results` explicitly, or clear
+        `self._primary_spectra_cache`, to force a recomputation.
         """
-        ells = np.array(ells, dtype=int)
         if ells is None:
             lmax = 2000
-        elif np.size(ells) == 1:
-            lmax = ells[0]
         else:
-            lmax = int(np.max(ells))
+            ells = np.atleast_1d(np.asarray(ells)).astype(int)
+            if ells.size == 1:
+                lmax = int(ells[0])
+                ells = None
+            else:
+                lmax = int(np.max(ells))
 
         use_cache = results is None and self.results is not None
         cache_key = (lmax, unit, Dells, lens_potential_accuracy)
@@ -703,9 +713,8 @@ class Pee_model:
         except KeyError:
             raise ValueError("Type '%s' not in CAMB output" % type)
         ls = np.arange(CL.shape[0])
-        CMB_Cells = np.c_[ls, CL[:, 0], CL[:, 1], CL[:, 3]]  # tt, ee, te
-        if ells is None or np.size(ells) == 1:
-            return CMB_Cells
+        if ells is None:
+            return np.c_[ls, CL[:, 0], CL[:, 1], CL[:, 3], CL[:, 2]]  # tt, ee, te, bb
         else:
             return np.c_[
                 ells,
@@ -901,7 +910,8 @@ class Pee_model:
             )
             D_ells = np.c_[pksz, hksz]
             if not Dells:
-                return D_ells / ells * (ells + 1.) / 2. / np.pi
+                ells = np.atleast_1d(ells).astype(float)[:, None]
+                return D_ells * 2. * np.pi / (ells * (ells + 1.))
             else:
                 return D_ells
 
@@ -1151,7 +1161,7 @@ class Pee_model:
         else:
             return ells * (ells + 1.) * C_ells / 2. / np.pi
 
-    def get_tau(self, ells, signal="patchy", zmin=None, zmax=None, Dells=True, zlin=np.arange(0.01, 30., step=0.1)):
+    def get_tau(self, ells, signal="patchy", zmin=None, zmax=None, Dells=True, zlin=np.arange(0.01, z_max, step=0.1)):
         """
         Compute tau angular power spectrum for given model at ell.
 
@@ -1167,10 +1177,19 @@ class Pee_model:
                 If True, give the results in terms of
                 D(l) = l(l+1)Cl/2/pi.
                 Default is False.
+            zlin: array of floats
+                Redshift integration grid. Must not extend beyond z_max
+                (the maximum redshift of the CAMB P(k) interpolators);
+                points above it are dropped with a warning.
         Outputs
         ------
             Tuple of (patchy, late-time) tau power at ell.
         """
+
+        zlin = np.asarray(zlin)
+        if zlin.max() > z_max:
+            warnings.warn(f'get_tau: dropping zlin > {z_max} (beyond the P(k) interpolator range).')
+            zlin = zlin[zlin <= z_max]
 
         if signal == "late-time":
             zmin_mask = zlin.min()

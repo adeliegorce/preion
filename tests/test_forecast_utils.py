@@ -49,6 +49,50 @@ def test_get_lbins_within_telescope_range():
     assert edges.size == ells.size + 1
 
 
+@pytest.mark.parametrize("tel", ["SO-SAT", "Planck", "CMB-HD"])
+def test_get_lbins_dells_are_actual_bin_widths(tel):
+    # SO-SAT's first bin (30-50) and Planck's clipped last bin (2000) are
+    # narrower than the nominal Delta_ell.
+    _, edges, dells = get_lbins(tel)
+    np.testing.assert_allclose(dells, np.diff(edges))
+    assert edges[0] == telescope_specs[tel]['lmin']
+    assert edges[-1] <= telescope_specs[tel]['lmax']
+
+
+def test_get_lbins_custom_edges_warns_on_nonstandard_width():
+    with pytest.warns(UserWarning, match="Delta l diff"):
+        get_lbins('Planck', lbin_edges=[30, 100, 300, 1000])
+
+
+def test_get_lbins_custom_edges_dells_after_clipping():
+    with pytest.warns(UserWarning):
+        _, edges, dells = get_lbins('Planck', lbin_edges=[0, 50, 100, 2100])
+    np.testing.assert_allclose(edges, [30, 50, 100, 2000])
+    np.testing.assert_allclose(dells, [20, 50, 1900])
+
+
+@pytest.mark.slow
+def test_tau_noise_seed_is_reproducible():
+    pytest.importorskip("plancklens")
+    from plancklens import utils_spin
+    if not utils_spin.HASWIGNER:
+        pytest.skip("plancklens built without its Wigner extension")
+    from preion.forecast.utils import tau_noise
+    lmax = 300
+    ls = np.arange(lmax + 1)
+    shape = np.r_[0., 0., 1. / (ls[2:] * (ls[2:] + 1.))]
+    # columns: ell, TT, EE, BB, TE (muK^2)
+    cls = np.c_[ls, 1e3 * shape, 10. * shape, 0. * shape, 50. * shape]
+    tau_cls = 1e-7 * shape
+    tel = {'noise': 5., 'fwhm': 30., 'lmin': 20, 'lmax': lmax}
+    state = np.random.get_state()
+    n1 = tau_noise(tel, cls, cls, tau_cls, is_cl=True, existing_telescope=False, seed=3)
+    n2 = tau_noise(tel, cls, cls, tau_cls, is_cl=True, existing_telescope=False, seed=3)
+    np.testing.assert_array_equal(n1, n2)
+    # the global numpy random state is restored
+    np.testing.assert_array_equal(np.random.get_state()[1], state[1])
+
+
 # --- _survey_label ---
 
 def test_survey_label_non_ska_without_n_fields():

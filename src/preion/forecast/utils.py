@@ -14,10 +14,24 @@ from scipy.interpolate import interp1d, RegularGridInterpolator
 from plancklens import utils as plancklens_utils, qresp, nhl
 
 from ..parameters import nu21_ref, telescope_specs
+from ..theory import Pee_model
 
 logger = logging.getLogger(__name__)
 
 _SENSITIVITY_DIR = os.path.join(os.path.dirname(__file__), "sensitivity_21cm")
+
+
+def _build_fiducial_model(theta, cos, use_ksz_emulator):
+    """Build the fiducial Pee_model (with a fresh CAMB run) from
+    theta = [zre_h, dz_h, alpha0, kappa] (kappa in linear units). Shared by
+    make_autos_datapoints/make_cross_datapoints, run_mcmc and
+    generate_prior_cache."""
+    return Pee_model(
+        zre_h=theta[0], dz_h=theta[1],
+        alpha0=theta[2], kappa=theta[3],
+        h=cos.h, Ob_0=cos.Ob0, Om_0=cos.Om0,
+        verbose=False, run_camb=True,
+        use_ksz_emulator=use_ksz_emulator)
 
 
 def get_lbins(tel_tau, lbin_edges=None):
@@ -30,20 +44,22 @@ def get_lbins(tel_tau, lbin_edges=None):
             lbin_edges = np.r_[lmin, np.arange(dell, lmax+dell, step=dell)]
         else:
             lbin_edges = np.arange(lmin, lmax+dell, step=dell)
-            if lbin_edges[-1] > lmax:
-                lbin_edges[-1] = lmax
-        dells = np.ones(lbin_edges.size - 1) * dell
+        lbin_edges = np.asarray(lbin_edges, dtype=float)
+        if lbin_edges[-1] > lmax:
+            lbin_edges[-1] = lmax
     else:
-        lbin_edges = np.sort(lbin_edges)
-        dells = np.diff(lbin_edges)
+        lbin_edges = np.sort(np.asarray(lbin_edges, dtype=float))
         if np.min(lbin_edges) < lmin:
             warnings.warn(f'Min l below {tel_tau} limit, replacing value.')
             lbin_edges[0] = lmin
         if np.max(lbin_edges) > lmax:
             warnings.warn(f'Max l above {tel_tau} limit, replacing value.')
             lbin_edges[-1] = lmax
-        if not np.allclose(dells, dells):
-            warnings.warn(f'Delta l diff from {tel_tau} spec ({dells} vs. {dell}).')
+        if not np.allclose(np.diff(lbin_edges), dell):
+            warnings.warn(f'Delta l diff from {tel_tau} spec ({np.diff(lbin_edges)} vs. {dell}).')
+    # actual bin widths, computed after any clipping (first SAT bin and a
+    # clipped last bin are narrower than the nominal Delta_ell)
+    dells = np.diff(lbin_edges)
     ells = np.array(0.5 * (lbin_edges[1:] + lbin_edges[:-1]), dtype=int)
     return ells, lbin_edges, dells
 
@@ -299,7 +315,12 @@ def get_cls_dict(primary_cls, lensed_cls):
     return primary_cls_dict, lensed_cls_dict
 
 
-def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_eb', use_lensed=False, existing_telescope=True):
+def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_eb', use_lensed=False,
+              existing_telescope=True, seed=None):
+    """Reconstruction noise on the tau field for `telescope`, from a
+    quadratic estimator (`key`, default EB) applied to a simulated screened
+    CMB realisation. `seed` (int or None) seeds that realisation so the
+    result is reproducible; the global numpy random state is left untouched."""
 
     assert np.shape(primary_cls)[-1] == np.shape(lensed_cls)[-1] == 5
     assert np.shape(primary_cls)[0] == np.shape(lensed_cls)[0] == np.shape(tau_cls)[0]
@@ -321,21 +342,29 @@ def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_e
     nside = int(2**np.ceil(np.log(lmax_ivf)/np.log(2)))
     if nside > 4096:
         warnings.warn(
-            'Too large nside ({nside}) required by lmax={lmax_ivf}... '
+            f'Too large nside ({nside}) required by lmax={lmax_ivf}... '
             'changing back to healpy max of 8192.'
         )
         nside = 8192
     # Noise spectrum with Gaussian beam
     cl_beam = hp.gauss_beam(fwhm=beam_fwhm_amin*np.pi/180/60, lmax=lmax_ivf)
 
-    # Simulate maps from Cls
-    primary_t_map, primary_q_map, primary_u_map = hp.synfast(
-        cls=primary_cls[:, 1:].T,
-        nside=nside,
-        pol=True,
-        new=True
-    )
-    tau_map = hp.synfast(tau_cls, nside=nside,)
+    # Simulate maps from Cls (hp.synfast draws from numpy's global random
+    # state, so seed it temporarily and restore it afterwards)
+    rng_state = np.random.get_state()
+    if seed is not None:
+        np.random.seed(seed)
+    try:
+        primary_t_map, primary_q_map, primary_u_map = hp.synfast(
+            cls=primary_cls[:, 1:].T,
+            nside=nside,
+            pol=True,
+            new=True
+        )
+        tau_map = hp.synfast(tau_cls, nside=nside,)
+    finally:
+        if seed is not None:
+            np.random.set_state(rng_state)
     screened_maps = {
         't': primary_t_map * np.exp(-tau_map),
         'q': primary_q_map * np.exp(-tau_map),
@@ -376,19 +405,6 @@ def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_e
     for k in ['eb', 'tb']:
         cls_weight[k] = np.zeros(primary_cls.shape[0])  # zero in standard physics
 
-    # Spectra of the inverse-variance filtered maps
-    # In general cls_ivfs = fal * dat_cls * fal^t, with a matrix product in T, E, B space
-    # here, dat cls = screened primary + lensed + noise
-    cls_ivf = {}
-    for k1 in ['t', 'e', 'b']:
-        nlev1 = nlev_t if k1 == 't' else nlev_p
-        for k2 in ['t', 'e', 'b']:
-            cls_ivf[k1+k2] = np.copy(screened_cls_from_maps[k1+k2][:lmax_ivf + 1])
-            if k1 == k2:
-                # the cross-correlation removes the noise
-                cls_ivf[k1+k2] += (nlev1 / 60. / 180. * np.pi / cl_beam) ** 2
-            cls_ivf[k1+k2] *= ftl[k1] * ftl[k2]
-
     # equation 22, normalisation of the QE
     resp = qresp.get_response(
         qe_key=key,
@@ -415,7 +431,8 @@ def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_e
         # here, primary cls
         cls_weights=cls_weight,
         # Spectra of the inverse-variance filtered maps
-        # In general cls_ivfs = fal * dat_cls * fal^t, with a matrix product in T, E, B space
+        # In general cls_ivfs = fal * dat_cls * fal^t, with a matrix product in T, E, B space;
+        # since fal = 1/dat_cls on the diagonal (EB has no data cross-spectrum), this is fal itself
         cls_ivfs={'ee': ftl['e'], 'bb': ftl['b']},
         lmax_ivf1=lmax_ivf,
         lmax_ivf2=lmax_ivf

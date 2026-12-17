@@ -18,6 +18,8 @@ use_ksz_emulator: false
 overwrite: true
 plot: false
 progress: true   # show an emcee/tqdm progress bar while sampling
+# seed: 1234     # optional: seeds the simulated CMB maps used for the tau
+                 # reconstruction noise, making the mock covariances reproducible
 
 # telescopes: null means cosmic-variance-limited (no instrument noise).
 # Set to [tel_tau, tel_ksz, tel_bb] (keys from preion.parameters.telescope_specs)

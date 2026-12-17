@@ -15,9 +15,8 @@ from tqdm import tqdm
 
 from . import datapoints, mcmc
 from .config import cfg_title, load_config, run_label, setup_logging, truncate_log_at_marker, CROSS_DATA
-from .utils import gaussian_prior, lower_limit
+from .utils import _build_fiducial_model, gaussian_prior, lower_limit
 from ..parameters import priors
-from ..theory import Pee_model
 
 PARAM_NAMES = ["zre", "dz", "alpha0", "kappa"]
 
@@ -268,9 +267,8 @@ def generate_prior_cache(cfg, nrand=1000, out_path=None):
     dp = mcmc.get_or_make_datapoints(cfg)
 
     cos = cosmology.Planck18
-    preion_model = Pee_model(
-        h=cos.h, Ob_0=cos.Ob0, Om_0=cos.Om0,
-        verbose=False, run_camb=True, use_ksz_emulator=use_ksz_emulator)
+    # built at the fiducial theta so the cached primary CMB spectra match it
+    preion_model = _build_fiducial_model(cfg["theta_true"], cos, use_ksz_emulator)
     preion_model.run_camb = False
 
     box = [list(p) for p in priors]
@@ -342,12 +340,13 @@ def main(argv=None):
     flatsamples, _ = get_flat_samples(sampler, diagnostics["burnin"])
     truths = _theta_true(cfg)
     labels = _theta_labels(cfg)
+    param_names = list(PARAM_NAMES)  # local copy: don't mutate the module-level list
     if args.with_zend:
         flatsamples = np.c_[flatsamples, flatsamples[:, 0] - flatsamples[:, 1]]
         labels.append(r'$z_\mathrm{end}$')
         truths.append(truths[0]-truths[1])
-        PARAM_NAMES.append('zend')
-    summarize(flatsamples, truths, PARAM_NAMES)
+        param_names.append('zend')
+    summarize(flatsamples, truths, param_names)
 
     title = cfg_title(cfg)
     fig_corner = plot_corner(flatsamples, truths, labels, title=title, color='C0', smooth=1.)

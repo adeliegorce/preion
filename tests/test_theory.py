@@ -143,3 +143,19 @@ def test_get_BB_21_cross_multiple_z21(camb_pee_model):
     for z in (6.5, 7.5, 9.0):
         out = camb_pee_model.get_BB_21_cross(z, ells, Dells=True, delta_nu=0., mode='both')
         assert np.all(np.isfinite(out))
+
+
+@pytest.mark.slow
+def test_get_primary_spectra_column_layout_consistent(fast_pee_model):
+    # a single lmax and an explicit grid both give [ell, TT, EE, TE, BB]
+    full = fast_pee_model.get_primary_spectra(ells=300, Dells=True)
+    assert full.shape == (301, 5)
+    np.testing.assert_array_equal(full[:, 0], np.arange(301))
+    some = fast_pee_model.get_primary_spectra(ells=[10, 100, 300], Dells=True)
+    assert some.shape == (3, 5)
+    np.testing.assert_allclose(some[:, 1:], full[[10, 100, 300], 1:])
+
+
+@pytest.mark.slow
+def test_get_primary_spectra_default_ells(fast_pee_model):
+    assert fast_pee_model.get_primary_spectra().shape == (2001, 5)
