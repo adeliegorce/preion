@@ -17,6 +17,8 @@ use_ksz_emulator: false
 overwrite: true
 plot: false
 progress: true
+# seed: 1234     # optional: seeds the simulated CMB maps used for the tau
+                 # reconstruction noise, making the mock covariances reproducible
 
 # For data: tau21, telescopes must be a 1-element list [tel_tau] -- the CMB
 # telescope used for the tau-tau reconstruction-noise piece of the

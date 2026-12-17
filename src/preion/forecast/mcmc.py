@@ -10,9 +10,9 @@ import numpy as np
 from astropy import cosmology, units
 
 from ..parameters import props, telescope_specs
-from ..theory import Pee_model
 from .config import build_ells, load_config, run_label, setup_logging, CROSS_DATA
 from .datapoints import (
+    _build_fiducial_model,
     load_autos_datapoints, make_autos_datapoints,
     load_cross_datapoints, make_cross_datapoints,
 )
@@ -95,7 +95,7 @@ def get_or_make_datapoints(cfg):
                     delta_nu=cfg["delta_nu"], ells=ells,
                     sensitivity_dir=cfg.get("sensitivity_dir"),
                     use_ksz_emulator=use_ksz_emulator, randomness=False,
-                    cos=cos, save=label1,
+                    cos=cos, save=label1, seed=cfg.get("seed"),
                 )
             datapoints["z21"] = list(cfg["z21"])
             datapoints["delta_nu"] = cfg["delta_nu"]
@@ -113,6 +113,7 @@ def get_or_make_datapoints(cfg):
                     ells=ells,
                     telescopes=telescopes, randomness=False,
                     cos=cos, save=label1, use_ksz_emulator=use_ksz_emulator,
+                    seed=cfg.get("seed"),
                 )
                 datapoints = {
                     "tau": tau_data, "ksz": ksz_data, "bb": bb_data,
@@ -319,6 +320,25 @@ def lnprob(theta, priors, preion_model, datapoints, log_kappa, data, zend_prior=
     return lp + ln, model1, model2, model3, tau, dksz
 
 
+def initial_walkers(priors, nwalkers, zend_prior=None, rng=None, max_tries=1000):
+    """Draw `nwalkers` starting points uniformly within the box `priors`,
+    rejecting draws with zre - dz below `zend_prior` (if set) so that no
+    walker starts with lnprob = -inf."""
+    rng = np.random.default_rng() if rng is None else rng
+    lo = np.array([p[0] for p in priors])
+    hi = np.array([p[1] for p in priors])
+    p0 = np.empty((0, len(priors)))
+    for _ in range(max_tries):
+        draws = rng.uniform(lo, hi, size=(nwalkers, len(priors)))
+        if zend_prior is not None:
+            draws = draws[draws[:, 0] - draws[:, 1] >= zend_prior]
+        p0 = np.vstack([p0, draws])
+        if p0.shape[0] >= nwalkers:
+            return p0[:nwalkers]
+    raise ValueError(f"Could not draw {nwalkers} walkers satisfying zend_prior={zend_prior} "
+                     "within the prior box.")
+
+
 _worker_model = None
 _worker_extra = None
 
@@ -382,10 +402,10 @@ def run_mcmc(datapoints, cfg):
             priors[-1] = (-1.30, -0.40)
             theta_labels[-1] = r'$\log\kappa$'
 
-        preion_model = Pee_model(
-            h=cos.h, Ob_0=cos.Ob0, Om_0=cos.Om0,
-            verbose=False, run_camb=True,
-            use_ksz_emulator=use_ksz_emulator)
+        # Built at the fiducial theta (not Pee_model's defaults): the cached
+        # primary CMB spectra used by the screening B-modes are frozen at the
+        # reionisation history of this first CAMB run.
+        preion_model = _build_fiducial_model(cfg["theta_true"], cos, use_ksz_emulator)
         preion_model.run_camb = False
 
         # `get_or_make_datapoints` already sets these; backfilled here too
@@ -437,8 +457,7 @@ def run_mcmc(datapoints, cfg):
                 ("dksz", float, (2,)),
             ]
 
-        p0 = [np.random.uniform(low, high, size=nwalkers) for low, high in priors]
-        p0 = np.vstack(p0).T
+        p0 = initial_walkers(priors, nwalkers, zend_prior=zend_prior)
 
         with Pool(
             nwalkers, initializer=_init_worker,

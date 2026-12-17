@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+Fixes for the minor bugs collected in #8:
+
+- `Pee_model.get_ksz` with the emulator and `Dells=False`: correct D_ell to
+  C_ell conversion (#9).
+- `Pee_model.get_primary_spectra`: `ells=None` and scalar `ells` no longer
+  crash (#10); output always has 5 columns `[ell, TT, EE, TE, BB]` (#11).
+  Note: with a single `ells` value the result now also has a BB column.
+- MCMC (`run_mcmc`) and prior-cache (`generate_prior_cache`) models are built
+  at `theta_true` instead of `Pee_model` defaults, so the cached primary CMB
+  spectra (and the `tau_prior` mean) correspond to the fiducial model;
+  the caching behaviour is documented (#12).
+- `get_lbins`: `dells` are the actual bin widths, after clipping (narrower
+  first SAT bin and last clipped bin) (#13); the custom-edges width warning
+  now fires (#14).
+- `tau_noise` takes a `seed` (also `make_*_datapoints(seed=...)` and an
+  optional `seed` config key) for reproducible mock covariances (#15); fixed
+  nside warning formatting (#16); removed the unused `cls_ivf` (#17).
+- `get_tau` no longer integrates beyond the P(k) interpolator's `z_max`
+  (#18).
+- `parameters.blobnames`: missing comma (#19).
+- `preion-read-mcmc --with-zend` no longer mutates `read_mcmc.PARAM_NAMES`
+  (#20); `preion-compare-mcmc` derives the z_end axis range from the priors
+  instead of a hardcoded (3, 8.5) (#21).
+- `run_mcmc` draws initial walkers that satisfy `zend_prior` (#22).
+
 ## 0.2.0
 
 Added tau x 21cm cross-correlation forecasting alongside the existing

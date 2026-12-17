@@ -114,3 +114,13 @@ def test_tau_prior_shifts_auto_posterior(theta_true, tiny_ells):
     far_tau_prior = [tau_no_prior + 1.0, 0.001]
     lp_with_prior, *_ = mcmc.lnprob(theta, priors, preion_model, dp, False, "tau", tau_prior=far_tau_prior)
     assert lp_with_prior < lp_no_prior
+
+
+def test_initial_walkers_respect_zend_prior():
+    from preion.forecast.mcmc import initial_walkers
+    priors = [(5., 10.), (0.1, 4.5), (2.5, 4.5), (-1.30, -0.40)]
+    p0 = initial_walkers(priors, 50, zend_prior=4.5, rng=np.random.default_rng(0))
+    assert p0.shape == (50, 4)
+    assert np.all(p0[:, 0] - p0[:, 1] >= 4.5)
+    for i, (lo, hi) in enumerate(priors):
+        assert np.all((p0[:, i] >= lo) & (p0[:, i] <= hi))

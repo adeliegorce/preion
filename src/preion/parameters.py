@@ -5,7 +5,7 @@ blobnames = [
     "hksz",
     "tt_cmb",
     "ee_cmb",
-    "te_cmb"
+    "te_cmb",
     "tau",
 ]
 # priors
