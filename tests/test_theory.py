@@ -145,6 +145,7 @@ def test_get_BB_21_cross_multiple_z21(camb_pee_model):
         assert np.all(np.isfinite(out))
 
 
+@pytest.mark.slow
 def test_get_primary_spectra_column_layout_consistent(fast_pee_model):
     # a single lmax and an explicit grid both give [ell, TT, EE, TE, BB]
     full = fast_pee_model.get_primary_spectra(ells=300, Dells=True)
@@ -155,5 +156,6 @@ def test_get_primary_spectra_column_layout_consistent(fast_pee_model):
     np.testing.assert_allclose(some[:, 1:], full[[10, 100, 300], 1:])
 
 
+@pytest.mark.slow
 def test_get_primary_spectra_default_ells(fast_pee_model):
     assert fast_pee_model.get_primary_spectra().shape == (2001, 5)

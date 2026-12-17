@@ -71,8 +71,12 @@ def test_get_lbins_custom_edges_dells_after_clipping():
     np.testing.assert_allclose(dells, [20, 50, 1900])
 
 
+@pytest.mark.slow
 def test_tau_noise_seed_is_reproducible():
     pytest.importorskip("plancklens")
+    from plancklens import utils_spin
+    if not utils_spin.HASWIGNER:
+        pytest.skip("plancklens built without its Wigner extension")
     from preion.forecast.utils import tau_noise
     lmax = 300
     ls = np.arange(lmax + 1)
