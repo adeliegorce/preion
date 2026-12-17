@@ -36,8 +36,12 @@ def test_x_HII_is_hydrogen_ionised_fraction(kw):
         assert m.x_HII(0.)[0] > 0.99
     # midpoint of hydrogen reionisation
     np.testing.assert_allclose(m.x_HII(m.zre_h), 0.5, atol=2e-4)
-    # x_e = (1 + fHe) x_HII + HeII electrons
-    np.testing.assert_allclose(m.xe(z), (1. + m.fHe) * x + m._x_heii(z), rtol=1e-12)
+    # starts at the residual ionisation xe_recomb (= x_e before reionisation)
+    np.testing.assert_allclose(x[z >= m.z_early], m.xe_recomb, rtol=1e-12)
+    np.testing.assert_allclose(m.xe(z)[z >= m.z_early], m.xe_recomb, rtol=1e-12)
+    # x_e = x_HII + HeI (fHe x_h) + HeII electrons
+    x_hei = np.where(z < m.z_early, m.fHe * m._x_h(z), 0.)
+    np.testing.assert_allclose(m.xe(z), x + x_hei + m._x_heii(z), rtol=1e-12)
 
 
 def test_x_HII_equals_xe_without_helium():

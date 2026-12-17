@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- New `Pee_model.x_HII(z)`: the hydrogen ionised fraction (0 to 1), with
-  `xe(z) = (1 + fHe) * x_HII(z) + x_HeII(z)` (values of `xe` unchanged).
+- New `Pee_model.x_HII(z)`: the hydrogen ionised fraction (from `xe_recomb`
+  to 1), with `xe(z) = x_HII(z) + fHe * x_h(z) + x_HeII(z)` (values of `xe`
+  unchanged).
   `Pee`, `get_p21`/`get_cl21`, `get_tau_21_cross` and `get_BB_21_cross` now
   use `x_HII` instead of `xe / f`, which was capped at ~0.93 before HeII
   reionisation when `helium2=True` (#4). The 21cm signal and its crosses now

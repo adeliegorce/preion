@@ -471,15 +471,14 @@ class Pee_model:
 
     def x_HII(self, z):
         """
-        Ionised fraction of hydrogen, between ~0 and 1.
+        Ionised fraction of hydrogen, from xe_recomb to 1.
 
-        Helium is singly ionised together with hydrogen, so the H + HeI
-        part of the free-electron fraction is
-            x_e - x_HeII = (1 + fHe - xe_recomb) * x_h + xe_recomb,
-        which reaches 1 + fHe when hydrogen is fully ionised. Normalising
-        by (1 + fHe) gives the fraction of ionised hydrogen, which is
+        Before reionisation the free electrons are the residual ones,
+        xe_recomb per hydrogen atom, and they come from hydrogen, so
+            x_HII = xe_recomb + (1 - xe_recomb) * x_h,
+        with x_h the hydrogen reionisation history (`_x_h`, 0 to 1). It is
         exactly 1 once x_h = 1 (i.e. below z_end), whatever the state of
-        HeII reionisation, and ~xe_recomb/(1+fHe) before reionisation.
+        helium, and xe_recomb above z_early.
 
         This is the ionised fraction that enters the neutral hydrogen
         fraction 1 - x_HII of the 21cm signal, and the weights of the
@@ -494,20 +493,21 @@ class Pee_model:
                 Redshift(s).
         """
         z = np.atleast_1d(z)
-        x_h_hei = (1.0 + self.fHe - self.xe_recomb) * self._x_h(z) + self.xe_recomb
-        return np.where(z < self.z_early, x_h_hei, self.xe_recomb) / (1.0 + self.fHe)
+        x_hii = self.xe_recomb + (1.0 - self.xe_recomb) * self._x_h(z)
+        return np.where(z < self.z_early, x_hii, self.xe_recomb)
 
     def xe(self, z):
         """
         Computes model's reionisation history: free electrons per hydrogen
         atom, x_e = n_e / n_H.
 
-        x_e = (1 + fHe) * x_HII + x_HeII, i.e. hydrogen and singly-ionised
-        helium (`x_HII`, which follows the redshift-asymmetric
-        parameterisation of Douspis+2015, or a tanh, see `_x_h`) plus the
-        second helium reionisation (`_x_heii`). It reaches 1 + fHe after
-        hydrogen reionisation and 1 + 2 fHe = self.f after HeII
-        reionisation, and equals xe_recomb above z_early.
+        x_e = x_HII + fHe * x_h + x_HeII: ionised hydrogen (`x_HII`, which
+        follows the redshift-asymmetric parameterisation of Douspis+2015,
+        or a tanh, see `_x_h`), singly-ionised helium (HeI ionises together
+        with hydrogen), and the second helium reionisation (`_x_heii`).
+        It reaches 1 + fHe after hydrogen reionisation and
+        1 + 2 fHe = self.f after HeII reionisation, and equals xe_recomb
+        above z_early.
 
         Parameters
         ----------
@@ -515,7 +515,8 @@ class Pee_model:
                 Redshift range used to compute the ionisation history.
         """
         z = np.atleast_1d(z)
-        return (1.0 + self.fHe) * self.x_HII(z) + self._x_heii(z)
+        x_hei = np.where(z < self.z_early, self.fHe * self._x_h(z), 0.)
+        return self.x_HII(z) + x_hei + self._x_heii(z)
 
     def xe2tau(self, z):
         """
