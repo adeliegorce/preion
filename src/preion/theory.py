@@ -480,11 +480,20 @@ class Pee_model:
         exactly 1 once x_h = 1 (i.e. below z_end), whatever the state of
         helium, and xe_recomb above z_early.
 
-        This is the ionised fraction that enters the neutral hydrogen
-        fraction 1 - x_HII of the 21cm signal (`get_p21` and the 21cm side
-        of the cross spectra). The electron power spectrum `Pee` uses
-        `x_HHeI` instead, which also counts the HeI electrons. Using
-        x_e / f instead, with f = 1 + 2 fHe, would cap it at
+        This is the ionised fraction used throughout the model:
+          - the neutral hydrogen fraction 1 - x_HII of the 21cm signal
+            (`get_p21` and the 21cm side of the cross spectra);
+          - the weights of the patchy and late-time terms of the electron
+            power spectrum `Pee`, and the argument of W(k, x) (Gorce+2020
+            fit, with x between 0 and 1). HeI ionises in the same bubbles
+            as hydrogen, so the H + HeI free electrons have the same ionised
+            fraction (the factor 1 + fHe in their density cancels); this is
+            x_e / f_H with f_H = 1 + fHe of Gorce+2020, without the HeII
+            electrons, which appear at z ~ 3.5, normally after hydrogen
+            reionisation, and would push x_e / f_H above 1.
+        The two possible attributions of the residual electrons (to H only,
+        or to H + HeI) differ by at most xe_recomb fHe / (1 + fHe) ~ 8e-6.
+        Using x_e / f instead, with f = 1 + 2 fHe, would cap it at
         (1 + fHe) / (1 + 2 fHe) ~ 0.93 before HeII reionisation (issue #4).
 
         Parameters
@@ -504,29 +513,6 @@ class Pee_model:
         """
         z = np.atleast_1d(z)
         return np.where(z < self.z_early, self.fHe * self._x_h(z), 0.)
-
-    def x_HHeI(self, z):
-        """
-        Fraction of the hydrogen + singly-ionised helium free electrons,
-            x_HHeI = (x_HII + fHe * x_h) / (1 + fHe) = (x_e - x_HeII) / (1 + fHe),
-        i.e. the H+HeI electron density relative to its value at full
-        ionisation: from xe_recomb / (1 + fHe) to exactly 1 once x_h = 1
-        (below z_end).
-
-        This is the ionised fraction weighting the electron power spectrum
-        `Pee`: the free electrons from HI and HeI ionisation share the same
-        ionised bubbles, so both contribute to the patchy term (as the
-        x_e / f_H with f_H = 1 + fHe of Gorce+2020). The HeII electrons
-        (`_x_heii`) only appear at z ~ 3.5, normally after hydrogen
-        reionisation, and are not part of the bubble term.
-
-        Parameters
-        ----------
-            z: (array of) float(s)
-                Redshift(s).
-        """
-        z = np.atleast_1d(z)
-        return (self.x_HII(z) + self._x_hei(z)) / (1.0 + self.fHe)
 
     def xe(self, z):
         """
@@ -646,12 +632,12 @@ class Pee_model:
             self.run_camb(kmax_pk=kmax_pk)
 
         # Weights of the patchy (W, ionised bubbles) and late-time (biased
-        # matter) terms use the ionised fraction of the H + HeI free
-        # electrons, x_HHeI, which reaches 1 at z_end: Pee is then exactly
-        # b^2 P_dd after reionisation. W is evaluated at x_HHeI, the 0-1
-        # ionised fraction of the Gorce+2020 fit (not x_e, which exceeds 1
-        # with helium).
-        x = self.x_HHeI(z)
+        # matter) terms use the ionised fraction x_HII, which is also that of
+        # the H + HeI free electrons (HeI ionises in the same bubbles) and
+        # reaches 1 at z_end: Pee is then exactly b^2 P_dd after
+        # reionisation. W is evaluated at x_HII, the 0-1 ionised fraction of
+        # the Gorce+2020 fit (not x_e, which exceeds 1 with helium).
+        x = self.x_HII(z)
         Pee = (1.0 - x) * self.W(k, x)
         Pee += x * self.bdH(k) * self.Pk(k, z)
 

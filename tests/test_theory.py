@@ -41,12 +41,10 @@ def test_x_HII_is_hydrogen_ionised_fraction(kw):
     np.testing.assert_allclose(m.xe(z)[z >= m.z_early], m.xe_recomb, rtol=1e-12)
     # x_e = x_HII + HeI (fHe x_h) + HeII electrons
     np.testing.assert_allclose(m.xe(z), x + m._x_hei(z) + m._x_heii(z), rtol=1e-12)
-    # Pee's fraction: H + HeI electrons, normalised to 1 at full ionisation
-    x_e_frac = m.x_HHeI(z)
-    assert np.all((x_e_frac > 0.) & (x_e_frac <= 1.))
-    np.testing.assert_allclose(x_e_frac, (m.xe(z) - m._x_heii(z)) / (1. + m.fHe), rtol=1e-12)
-    if m.asym_h_reion:
-        np.testing.assert_allclose(x_e_frac[z < m.zend_h], 1., rtol=1e-12)
+    # same ionised fraction as the H + HeI electrons, up to how the residual
+    # floor is attributed
+    np.testing.assert_allclose(x, (m.xe(z) - m._x_heii(z)) / (1. + m.fHe),
+                               atol=m.xe_recomb * m.fHe / (1. + m.fHe) * (1. + 1e-9))
 
 
 def test_x_HII_equals_xe_without_helium():
