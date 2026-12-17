@@ -637,9 +637,8 @@ class Pee_model:
         # reaches 1 at z_end: Pee is then exactly b^2 P_dd after
         # reionisation. W is evaluated at x_HII, the 0-1 ionised fraction of
         # the Gorce+2020 fit (not x_e, which exceeds 1 with helium).
-        x = self.x_HII(z)
-        Pee = (1.0 - x) * self.W(k, x)
-        Pee += x * self.bdH(k) * self.Pk(k, z)
+        Pee = (1.0 - self.x_HII(z)) * self.W(k, self.x_HII(z))
+        Pee += self.x_HII(z) * self.bdH(k) * self.Pk(k, z)
 
         return Pee
 
@@ -1122,9 +1121,8 @@ class Pee_model:
     def get_p21(self, k, z, mK=True, log=False, pk_units=True):
         # delta_21 ~ delta_b - x_HII * delta_e (neutral hydrogen fraction
         # 1 - x_HII), with P_be ~ P_bb = b^2 P_dd
-        x = self.x_HII(z)
-        P21 = (1.0 - 2.0 * x) * self.bdH(k) * self.Pk(k, z)
-        P21 += x ** 2 * self.Pee(k, z)
+        P21 = (1.0 - 2.0 * self.x_HII(z)) * self.bdH(k) * self.Pk(k, z)
+        P21 += self.x_HII(z) ** 2 * self.Pee(k, z)
         if not pk_units:
             P21 *= k ** 3 / 2.0 / np.pi**2
         if mK:
