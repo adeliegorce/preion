@@ -14,16 +14,21 @@ from ..parameters import telescope_specs
 logger = logging.getLogger(__name__)
 
 
-def _tautau_signal_and_noise(preion_model, tel_tau, ells, seed=None):
+def _tautau_signal_and_noise(preion_model, tel_tau, ells, seed=None, epsilon=1., epsilon_te=1.):
     """The tau-tau signal Dl (both patchy+late-time) and its telescope
     reconstruction-noise curve at `ells`, for `tel_tau`. Returns
     (tautau_model, nl_tautau) -- both outputs, hence the name. Shared by
     make_autos_datapoints (its telescope-limited branch) and
     make_cross_datapoints (which always needs this piece for its
-    cross-covariance). `seed` is passed to `tau_noise` (CMB map realisation)."""
+    cross-covariance). `seed` (CMB map realisation) and the delensing
+    efficiencies `epsilon` (B) and `epsilon_te` (T, E, TE) are passed to
+    `tau_noise`."""
     tautau = preion_model.get_tau(ells=ells, signal='both', Dells=True).sum(axis=1)
     primary_cls, lensed_cls, tau_cls = get_cls_for_tau_noise(preion_model)
-    tau_noise_res = tau_noise(tel_tau, primary_cls, lensed_cls, tau_cls, is_cl=False, seed=seed)
+    tau_noise_res = tau_noise(
+        tel_tau, primary_cls, lensed_cls, tau_cls, is_cl=False, seed=seed,
+        epsilon=epsilon, epsilon_te=epsilon_te,
+    )
     nl_tautau = interp1d(np.arange(tau_noise_res.size), tau_noise_res)(ells)
     return tautau, nl_tautau
 
@@ -31,7 +36,7 @@ def _tautau_signal_and_noise(preion_model, tel_tau, ells, seed=None):
 def make_autos_datapoints(
         theta, telescopes, lbin_edges=None, ells=None,
         use_ksz_emulator=False, randomness=False,
-        cos=cosmology.Planck18, save=None, seed=None):
+        cos=cosmology.Planck18, save=None, seed=None, epsilon=1., epsilon_te=1.):
 
     assert np.size(theta) >= 4
     use_ells = False if ells is None else True
@@ -64,7 +69,8 @@ def make_autos_datapoints(
     total_bb = preion_model.get_B_modes(ells=ells_bb, Dells=True)
 
     if telescopes is not None:
-        tau_ps, nl_tautau = _tautau_signal_and_noise(preion_model, tel_tau, ells_tau, seed=seed)
+        tau_ps, nl_tautau = _tautau_signal_and_noise(
+            preion_model, tel_tau, ells_tau, seed=seed, epsilon=epsilon, epsilon_te=epsilon_te)
 
         ksz_obs = ksz_ps+noise(ells_ksz, telescope_specs[tel_ksz], pol=False, is_cl=False)
         cov_ksz = np.diag(
@@ -147,7 +153,7 @@ def make_cross_datapoints(
         theta, tel_tau, telescope_21, sensitivity_case, z21,
         ska_array=None, n_fields=None, delta_nu=0., lbin_edges=None, ells=None,
         sensitivity_dir=None, use_ksz_emulator=False, randomness=False,
-        cos=cosmology.Planck18, save=None, seed=None):
+        cos=cosmology.Planck18, save=None, seed=None, epsilon=1., epsilon_te=1.):
     """Build mock tau x 21cm cross-spectrum data (+ the auxiliary tau-tau
     and 21cm auto-spectra needed for its noise), for one or more 21cm
     redshifts z21.
@@ -179,7 +185,8 @@ def make_cross_datapoints(
         dells = np.diff(ells).mean()
 
     preion_model = _build_fiducial_model(theta, cos, use_ksz_emulator)
-    tautau, nl_tautau = _tautau_signal_and_noise(preion_model, tel_tau, ells, seed=seed)
+    tautau, nl_tautau = _tautau_signal_and_noise(
+        preion_model, tel_tau, ells, seed=seed, epsilon=epsilon, epsilon_te=epsilon_te)
 
     fsky = get_fsky_21cm(telescope_21, n_fields=n_fields)
     sensitivity = get_sensitivity(

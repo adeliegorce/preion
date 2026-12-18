@@ -19,6 +19,12 @@ plot: false
 progress: true
 # seed: 1234     # optional: seeds the simulated CMB maps used for the tau
                  # reconstruction noise, making the mock covariances reproducible
+# delens_epsilon: 1.0     # optional: delensing efficiency of B in the tau
+                         # reconstruction noise (1 = perfect, the default; 0 = no delensing)
+# delens_epsilon_te: 1.0  # optional: same for T, E and TE
+                         # Mock data points are read from data/<label>_* when they exist,
+                         # whatever these values: change the label (or delete the files)
+                         # after changing them.
 
 # For data: tau21, telescopes must be a 1-element list [tel_tau] -- the CMB
 # telescope used for the tau-tau reconstruction-noise piece of the

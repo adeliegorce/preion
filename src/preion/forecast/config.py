@@ -16,6 +16,10 @@ REQUIRED_KEYS = (
 
 _CROSS_REQUIRED_KEYS = ("telescope_21", "sensitivity_case", "delta_nu", "z21")
 
+# optional delensing efficiencies of the tau reconstruction (B, and T/E/TE),
+# passed to tau_noise as epsilon and epsilon_te; 1 (the default) = perfect delensing
+_DELENS_KEYS = ("delens_epsilon", "delens_epsilon_te")
+
 _ELLS_NAMES = ("tau", "ksz", "bb")
 _VALID_ELLS_KEYSETS = (
     frozenset({"start", "stop", "step"}),
@@ -37,7 +41,8 @@ def _validate_config(cfg):
     binning), raising ValueError for any other combination (e.g. a typo'd or
     mixed key set). Cross (`data in CROSS_DATA`) configs additionally require
     `_CROSS_REQUIRED_KEYS`, a valid `telescope_21`, `ska_array` when
-    `telescope_21 == "ska"`, and a 1-element `telescopes` list."""
+    `telescope_21 == "ska"`, and a 1-element `telescopes` list. The optional
+    `_DELENS_KEYS`, if present, must be numbers in [0, 1] (ValueError)."""
     for key in REQUIRED_KEYS:
         if key not in cfg:
             raise KeyError(f"Missing required config key: {key!r}")
@@ -56,6 +61,12 @@ def _validate_config(cfg):
         raise KeyError(
             "Missing required config key: 'ells' (required when 'telescopes' is null)."
         )
+
+    for key in _DELENS_KEYS:
+        if key in cfg:
+            value = cfg[key]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0. <= value <= 1.:
+                raise ValueError(f"'{key}' must be a number between 0 and 1, got {value!r}.")
 
     if cfg.get("data") in CROSS_DATA:
         for key in _CROSS_REQUIRED_KEYS:

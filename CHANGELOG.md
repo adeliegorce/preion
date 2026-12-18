@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- `tau_noise` (#29) models imperfect delensing: `epsilon` (B) and
+  `epsilon_te` (T, E, TE) are delensing efficiencies, and the residual
+  lensing power `(1 - epsilon)(lensed - primary)` is added to the observed
+  spectra and to the spectra in the QE weights. The default, 1, is perfect
+  delensing, as before. It also takes `n_realisations` (average the screened
+  spectra over several simulations), `screened_cls` (precomputed screened
+  spectra, skipping the simulation) and `lmax_t`/`lmax_p` (separate maximum
+  multipoles for T and for E, B). The computation is split into
+  `tau_nside`, `screened_cls_from_sims` and `tau_qe_inputs`. `use_lensed` is
+  removed: use `epsilon=epsilon_te=0` for fully lensed spectra. A given
+  `seed` now draws different maps than before (each realisation is seeded
+  from `np.random.SeedSequence(seed)`).
+- `tau_noise` computes the full TT, EE, BB and TE spectra of the
+  inverse-variance-filtered maps, so the T-based estimators (`ftt`,
+  `f_te`, `f_tb`) give a correct N0; before, only the EE and BB spectra
+  were passed, which was only valid for EB (#29).
+- `make_autos_datapoints`, `make_cross_datapoints` take `epsilon` and
+  `epsilon_te`, passed to `tau_noise`, and the run config takes the
+  optional keys `delens_epsilon` and `delens_epsilon_te` (numbers in
+  [0, 1], default 1) (#29).
 - New `Pee_model.x_HII(z)`: the hydrogen ionised fraction (from `xe_recomb`
   to 1), with `xe(z) = x_HII + fHe x_h + x_HeII` (values of `xe`
   unchanged). `Pee` and the 21cm neutral fraction in `get_p21`/`get_cl21`,

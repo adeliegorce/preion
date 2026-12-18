@@ -95,6 +95,8 @@ def get_or_make_datapoints(cfg):
                     sensitivity_dir=cfg.get("sensitivity_dir"),
                     use_ksz_emulator=use_ksz_emulator, randomness=False,
                     cos=cos, save=label1, seed=cfg.get("seed"),
+                    epsilon=cfg.get("delens_epsilon", 1.),
+                    epsilon_te=cfg.get("delens_epsilon_te", 1.),
                 )
             datapoints["z21"] = list(cfg["z21"])
             datapoints["delta_nu"] = cfg["delta_nu"]
@@ -113,6 +115,8 @@ def get_or_make_datapoints(cfg):
                     telescopes=telescopes, randomness=False,
                     cos=cos, save=label1, use_ksz_emulator=use_ksz_emulator,
                     seed=cfg.get("seed"),
+                    epsilon=cfg.get("delens_epsilon", 1.),
+                    epsilon_te=cfg.get("delens_epsilon_te", 1.),
                 )
                 datapoints = {
                     "tau": tau_data, "ksz": ksz_data, "bb": bb_data,
