@@ -18,6 +18,10 @@
   inverse-variance-filtered maps, so the T-based estimators (`ftt`,
   `f_te`, `f_tb`) give a correct N0; before, only the EE and BB spectra
   were passed, which was only valid for EB (#29).
+- `make_autos_datapoints`, `make_cross_datapoints` take `epsilon` and
+  `epsilon_te`, passed to `tau_noise`, and the run config takes the
+  optional keys `delens_epsilon` and `delens_epsilon_te` (numbers in
+  [0, 1], default 1) (#29).
 - New `Pee_model.x_HII(z)`: the hydrogen ionised fraction (from `xe_recomb`
   to 1), with `xe(z) = x_HII + fHe x_h + x_HeII` (values of `xe`
   unchanged). `Pee` and the 21cm neutral fraction in `get_p21`/`get_cl21`,

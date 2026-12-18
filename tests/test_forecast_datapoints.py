@@ -13,6 +13,31 @@ from preion.forecast.datapoints import (
 from preion.forecast.utils import _build_fiducial_model
 
 
+def test_tautau_signal_and_noise_passes_delensing(monkeypatch):
+    # epsilon/epsilon_te must reach tau_noise; stub out the model and the
+    # (expensive) noise computation
+    import preion.forecast.datapoints as dp_mod
+    captured = {}
+
+    def fake_tau_noise(*args, **kwargs):
+        captured.update(kwargs)
+        return np.ones(101)
+
+    class FakeModel:
+        def get_tau(self, ells, signal, Dells):
+            return np.ones((len(ells), 2))
+
+    monkeypatch.setattr(dp_mod, "tau_noise", fake_tau_noise)
+    monkeypatch.setattr(dp_mod, "get_cls_for_tau_noise", lambda m: (None, None, None))
+    ells = np.array([10., 50.])
+    tautau, nl = _tautau_signal_and_noise(FakeModel(), "tel", ells, seed=4,
+                                          epsilon=0.3, epsilon_te=0.7)
+    assert captured["epsilon"] == 0.3 and captured["epsilon_te"] == 0.7
+    assert captured["seed"] == 4
+    np.testing.assert_allclose(tautau, 2.)
+    np.testing.assert_allclose(nl, 1.)
+
+
 def test_packaged_datapoints_shapes(packaged_datapoints):
     # configs/config_tutorial_mcmc_autos.yaml's ells grids: tau 49 points, ksz 14, bb 50.
     assert packaged_datapoints["tau"].shape == (49,)

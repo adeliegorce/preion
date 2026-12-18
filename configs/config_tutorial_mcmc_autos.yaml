@@ -20,6 +20,12 @@ plot: false
 progress: true   # show an emcee/tqdm progress bar while sampling
 # seed: 1234     # optional: seeds the simulated CMB maps used for the tau
                  # reconstruction noise, making the mock covariances reproducible
+# delens_epsilon: 1.0     # optional: delensing efficiency of B in the tau
+                         # reconstruction noise (1 = perfect, the default; 0 = no delensing)
+# delens_epsilon_te: 1.0  # optional: same for T, E and TE
+                         # Mock data points are read from data/<label>_* when they exist,
+                         # whatever these values: change the label (or delete the files)
+                         # after changing them.
 
 # telescopes: null means cosmic-variance-limited (no instrument noise).
 # Set to [tel_tau, tel_ksz, tel_bb] (keys from preion.parameters.telescope_specs)

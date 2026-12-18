@@ -88,6 +88,25 @@ def test_load_config_accepts_either_ells_keyset(tmp_path, full_cfg_dict):
     load_config(ok)
 
 
+@pytest.mark.parametrize("key", ["delens_epsilon", "delens_epsilon_te"])
+@pytest.mark.parametrize("value", [-0.1, 1.5, "half", True, [0.5]])
+def test_load_config_rejects_bad_delensing(tmp_path, full_cfg_dict, key, value):
+    full_cfg_dict[key] = value
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(yaml.dump(full_cfg_dict))
+    with pytest.raises(ValueError):
+        load_config(bad)
+
+
+def test_load_config_accepts_delensing(tmp_path, full_cfg_dict):
+    full_cfg_dict["delens_epsilon"] = 0.5
+    full_cfg_dict["delens_epsilon_te"] = 0
+    ok = tmp_path / "ok.yaml"
+    ok.write_text(yaml.dump(full_cfg_dict))
+    cfg = load_config(ok)
+    assert cfg["delens_epsilon"] == 0.5 and cfg["delens_epsilon_te"] == 0
+
+
 def test_build_ells_shapes(cfg):
     ells_tau, ells_ksz, ells_bb = build_ells(cfg)
     assert np.all(ells_tau == np.arange(100, 5000, step=100))
