@@ -315,13 +315,98 @@ def get_cls_dict(primary_cls, lensed_cls):
     return primary_cls_dict, lensed_cls_dict
 
 
-def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_eb', use_lensed=False,
-              existing_telescope=True, seed=None):
-    """Reconstruction noise on the tau field for `telescope`, from a
-    quadratic estimator (`key`, default EB) applied to a simulated screened
-    CMB realisation. `seed` (int or None) seeds that realisation so the
-    result is reproducible; the global numpy random state is left untouched."""
+def tau_nside(lmax):
+    """Healpix nside used to simulate screened maps up to `lmax` (capped at 8192)."""
+    nside = int(2**np.ceil(np.log(lmax)/np.log(2)))
+    if nside > 4096:
+        warnings.warn(
+            f'Too large nside ({nside}) required by lmax={lmax}... '
+            'changing back to healpy max of 8192.'
+        )
+        nside = 8192
+    return nside
 
+
+def screened_cls_from_sims(primary_cls, tau_cls, nside, lmax, n_realisations=1, seed=None):
+    """Spectra of e^{-tau}-screened primary CMB maps, averaged over
+    `n_realisations` realisations of the CMB and tau fields.
+
+    Returns a dict of spectra up to `lmax`, keyed 'tt', 'ee', 'bb', 'te',
+    'eb', 'tb' (plus the symmetric 'et', 'be', 'bt').
+
+    healpy draws from numpy's global random state. If `seed` is given,
+    realisation i is seeded from `np.random.SeedSequence(seed)`, so results
+    are reproducible and the first realisations do not depend on
+    `n_realisations`; the global random state is restored afterwards.
+    """
+    assert n_realisations >= 1
+    if seed is not None:
+        rlz_seeds = np.random.SeedSequence(seed).generate_state(n_realisations)
+        global_state = np.random.get_state()
+    out_mean = 0.
+    try:
+        for i in range(n_realisations):
+            if seed is not None:
+                np.random.seed(int(rlz_seeds[i]))
+            primary_t_map, primary_q_map, primary_u_map = hp.synfast(
+                cls=primary_cls[:, 1:].T,
+                nside=nside,
+                pol=True,
+                new=True
+            )
+            tau_map = hp.synfast(tau_cls, nside=nside)
+            screening = np.exp(-tau_map)
+            out = hp.anafast(
+                [primary_t_map * screening, primary_q_map * screening, primary_u_map * screening],
+                lmax=lmax, pol=True
+            )
+            out_mean = out_mean + out / n_realisations
+    finally:
+        if seed is not None:
+            np.random.set_state(global_state)
+    return {
+        'tt': out_mean[0], 'ee': out_mean[1], 'bb': out_mean[2],
+        'te': out_mean[3], 'eb': out_mean[4], 'tb': out_mean[5],
+        'et': out_mean[3], 'be': out_mean[4], 'bt': out_mean[5],
+    }
+
+
+def tau_qe_inputs(telescope, primary_cls, lensed_cls, tau_cls, epsilon=1., epsilon_te=1.,
+                  existing_telescope=True, n_realisations=1, seed=None, screened_cls=None,
+                  lmax_t=None, lmax_p=None):
+    """Filters and spectra entering the tau quadratic estimators.
+
+    Parameters
+    ----------
+    telescope : str or dict
+        Key of `telescope_specs`, or (with `existing_telescope=False`) a dict
+        with 'noise' (muK.arcmin, temperature), 'fwhm' (arcmin), 'lmin', 'lmax'.
+    primary_cls, lensed_cls : (nell, 5) arrays
+        Unlensed and lensed CMB C_ells, columns [ell, TT, EE, BB, TE].
+    tau_cls : (nell,) array
+        Tau C_ells.
+    epsilon, epsilon_te : float or array over ell = 0..lmax
+        Delensing efficiency for B (`epsilon`) and for T, E, TE
+        (`epsilon_te`). The residual lensing power
+        (1 - epsilon) * (lensed - primary) is added to the observed spectra
+        and to the spectra in the QE weights. 1 = perfect delensing (the
+        default), 0 = no delensing.
+    n_realisations, seed :
+        Passed to `screened_cls_from_sims`.
+    screened_cls : dict, optional
+        Precomputed screened spectra (as returned by
+        `screened_cls_from_sims`, up to at least lmax); skips the simulation.
+    lmax_t, lmax_p : int, optional
+        Restrict the T and the E, B maps to lower multipoles than the
+        telescope lmax.
+
+    Returns
+    -------
+    lmax_ivf, ftl, cls_weight, cls_ivfs :
+        Maximum multipole of the filtered maps, inverse-variance filters
+        (keys 't', 'e', 'b'), spectra entering the QE weights, and spectra of
+        the filtered maps.
+    """
     assert np.shape(primary_cls)[-1] == np.shape(lensed_cls)[-1] == 5
     assert np.shape(primary_cls)[0] == np.shape(lensed_cls)[0] == np.shape(tau_cls)[0]
     primary_cls_dict, lensed_cls_dict = get_cls_dict(primary_cls, lensed_cls)
@@ -338,72 +423,91 @@ def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_e
     if tel['lmax'] + 1 > primary_cls.shape[0]:
         warnings.warn('Input Cls do not go up to telescope lmax...')
     lmax_ivf = min(int(tel['lmax']), primary_cls.shape[0]-1)
-    assert lmax_ivf > lmin_ivf
-    nside = int(2**np.ceil(np.log(lmax_ivf)/np.log(2)))
-    if nside > 4096:
-        warnings.warn(
-            f'Too large nside ({nside}) required by lmax={lmax_ivf}... '
-            'changing back to healpy max of 8192.'
-        )
-        nside = 8192
+    # per-field maximum multipoles, capped by the telescope lmax
+    lmax_t = lmax_ivf if lmax_t is None else min(int(lmax_t), lmax_ivf)
+    lmax_p = lmax_ivf if lmax_p is None else min(int(lmax_p), lmax_ivf)
+    lmax_ivf = max(lmax_t, lmax_p)
+    assert min(lmax_t, lmax_p) > lmin_ivf
     # Noise spectrum with Gaussian beam
     cl_beam = hp.gauss_beam(fwhm=beam_fwhm_amin*np.pi/180/60, lmax=lmax_ivf)
+    nl = {
+        't': (nlev_t / 60. / 180. * np.pi / cl_beam) ** 2,
+        'e': (nlev_p / 60. / 180. * np.pi / cl_beam) ** 2,
+        'b': (nlev_p / 60. / 180. * np.pi / cl_beam) ** 2,
+    }
 
-    # Simulate maps from Cls (hp.synfast draws from numpy's global random
-    # state, so seed it temporarily and restore it afterwards)
-    rng_state = np.random.get_state()
-    if seed is not None:
-        np.random.seed(seed)
-    try:
-        primary_t_map, primary_q_map, primary_u_map = hp.synfast(
-            cls=primary_cls[:, 1:].T,
-            nside=nside,
-            pol=True,
-            new=True
+    # Screened primary spectra, from simulated maps unless given
+    if screened_cls is None:
+        screened_cls = screened_cls_from_sims(
+            primary_cls, tau_cls, tau_nside(lmax_ivf), lmax_ivf,
+            n_realisations=n_realisations, seed=seed,
         )
-        tau_map = hp.synfast(tau_cls, nside=nside,)
-    finally:
-        if seed is not None:
-            np.random.set_state(rng_state)
-    screened_maps = {
-        't': primary_t_map * np.exp(-tau_map),
-        'q': primary_q_map * np.exp(-tau_map),
-        'u': primary_u_map * np.exp(-tau_map)
-    }
-    out = hp.anafast(
-        [screened_maps[k] for k in ['t', 'q', 'u']],
-        lmax=lmax_ivf, pol=True
-    )
-    screened_cls_from_maps = {
-        'tt': out[0], 'ee': out[1], 'bb': out[2],
-        'te': out[3], 'eb': out[4], 'tb': out[5],
-        'et': out[3], 'be': out[4], 'bt': out[5],
-    }
+
+    # Residual lensing power after imperfect delensing,
+    # (1 - epsilon) * (lensed - primary); epsilon for B, epsilon_te for T, E, TE
+    def _one_minus(eps):
+        if np.isscalar(eps):
+            return (1. - eps) * np.ones(lmax_ivf + 1)
+        return (1. - np.asarray(eps, dtype=float))[:lmax_ivf + 1]
+
+    cl_lens_residual = {}
+    for k in ['tt', 'ee', 'te', 'bb']:
+        cl_lens = lensed_cls_dict[k][:lmax_ivf + 1] - primary_cls_dict[k][:lmax_ivf + 1]
+        if k == 'bb':
+            cl_lens = np.clip(cl_lens, 0., None)
+        cl_lens_residual[k] = _one_minus(epsilon if k == 'bb' else epsilon_te) * cl_lens
+    cl_lens_residual['et'] = cl_lens_residual['te']
 
     # This is the inverse variance filter, ie 1/(C_ell^obs + N_ell^noise), eq 22
-    # here, observed cls = screened primary + lensed + noise
+    # here, observed cls = screened primary + residual lensing + noise
     # It also sets the minimum and maximum scales of the CMB maps used in the reconstruction
     ftl = {}
     for k in ['t', 'e', 'b']:
-        if use_lensed:
-            ftl[k] = lensed_cls_dict[k+k][:lmax_ivf + 1]
-        else:
-            ftl[k] = screened_cls_from_maps[k+k][:lmax_ivf + 1]
-        if k == 't':
-            ftl[k] += (nlev_t / 60. / 180. * np.pi / cl_beam) ** 2
-        else:
-            ftl[k] += (nlev_p / 60. / 180. * np.pi / cl_beam) ** 2
+        ftl[k] = screened_cls[k+k][:lmax_ivf + 1] + cl_lens_residual[k+k] + nl[k]
         ftl[k] = plancklens_utils.cli(ftl[k])
         ftl[k][:lmin_ivf] *= 0.
+        ftl[k][(lmax_t if k == 't' else lmax_p) + 1:] *= 0.
 
     # cls entering the weight W of the estimator (eq 20, f_EB in our case)
-    # here, primary cls
-    # makes almost no difference if using primary, screened, or lensed Cls here (for SO-SAT)
+    # here, primary cls + residual lensing for tt, ee, te (bb: primary, zero in standard physics)
+    # makes almost no difference for EB if using primary, screened, or lensed Cls here (for SO-SAT)
     cls_weight = {}
     for k in ['tt', 'ee', 'bb', 'te']:
         cls_weight[k] = np.copy(primary_cls_dict[k])
+        if k != 'bb':
+            cls_weight[k][:lmax_ivf + 1] += cl_lens_residual[k]
     for k in ['eb', 'tb']:
         cls_weight[k] = np.zeros(primary_cls.shape[0])  # zero in standard physics
+
+    # Spectra of the inverse-variance filtered maps
+    # In general cls_ivfs = fal * dat_cls * fal^t, with a matrix product in T, E, B space;
+    # since fal = 1/dat_cls on the diagonal (EB has no data cross-spectrum), this is fal itself
+    cls_ivfs = {'ee': ftl['e'], 'bb': ftl['b']}
+    return lmax_ivf, ftl, cls_weight, cls_ivfs
+
+
+def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_eb',
+              epsilon=1., epsilon_te=1., existing_telescope=True, n_realisations=1, seed=None,
+              screened_cls=None, lmax_t=None, lmax_p=None):
+    """Reconstruction noise on the tau field for `telescope`, from a
+    quadratic estimator (`key`, default EB) applied to simulated screened
+    CMB maps.
+
+    Returns N_ell (`is_cl=True`) or D_ell (`is_cl=False`) over
+    ell = 0..lmax. The other arguments are passed to `tau_qe_inputs`: see its
+    docstring for the delensing efficiencies `epsilon` (B) and `epsilon_te`
+    (T, E, TE), the number of realisations, precomputed screened spectra and
+    the per-field maximum multipoles. `seed` (int or None) makes the
+    simulated maps reproducible; the global numpy random state is left
+    untouched."""
+    lmax_ivf, ftl, cls_weight, cls_ivfs = tau_qe_inputs(
+        telescope, primary_cls, lensed_cls, tau_cls,
+        epsilon=epsilon, epsilon_te=epsilon_te,
+        existing_telescope=existing_telescope,
+        n_realisations=n_realisations, seed=seed,
+        screened_cls=screened_cls,
+        lmax_t=lmax_t, lmax_p=lmax_p,
+    )
 
     # equation 22, normalisation of the QE
     resp = qresp.get_response(
@@ -412,13 +516,12 @@ def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_e
         # modulation field
         source=key[0],
         # cls entering the weight W of the estimator (eq 20, f_EB in our case)
-        # here, primary cls
+        # here, primary cls + residual lensing
         cls_weight=cls_weight,
         # cls entering f_EB (eq 18, identical to cls_weight in our case)
-        # here, primary cls
         cls_cmb=cls_weight,
         # 1/cls used in inverse-variance filter (eq 22)
-        # here, observed cls (screened + lensed + noise)
+        # here, observed cls (screened + residual lensing + noise)
         fal=ftl,
         lmax_qlm=lmax_ivf,
     )[0]
@@ -427,13 +530,9 @@ def tau_noise(telescope, primary_cls, lensed_cls, tau_cls, is_cl=False, key='f_e
     # Noise bias
     N0 = nhl.get_nhl(
         key, key,
-        # cls entering the weight W of the estimator (eq 20, f_EB in our case)
-        # here, primary cls
         cls_weights=cls_weight,
         # Spectra of the inverse-variance filtered maps
-        # In general cls_ivfs = fal * dat_cls * fal^t, with a matrix product in T, E, B space;
-        # since fal = 1/dat_cls on the diagonal (EB has no data cross-spectrum), this is fal itself
-        cls_ivfs={'ee': ftl['e'], 'bb': ftl['b']},
+        cls_ivfs=cls_ivfs,
         lmax_ivf1=lmax_ivf,
         lmax_ivf2=lmax_ivf
     )[0]
