@@ -479,10 +479,18 @@ def tau_qe_inputs(telescope, primary_cls, lensed_cls, tau_cls, epsilon=1., epsil
     for k in ['eb', 'tb']:
         cls_weight[k] = np.zeros(primary_cls.shape[0])  # zero in standard physics
 
-    # Spectra of the inverse-variance filtered maps
-    # In general cls_ivfs = fal * dat_cls * fal^t, with a matrix product in T, E, B space;
-    # since fal = 1/dat_cls on the diagonal (EB has no data cross-spectrum), this is fal itself
-    cls_ivfs = {'ee': ftl['e'], 'bb': ftl['b']}
+    # Spectra of the inverse-variance filtered maps, cls_ivfs = fal * dat_cls * fal^t
+    # (diagonal filters), with dat cls = screened primary + residual lensing + noise.
+    # TT and TE are used by the T-based keys (ftt, f_te, f_tb).
+    cls_ivfs = {}
+    for k1, k2 in [('t', 't'), ('e', 'e'), ('b', 'b'), ('t', 'e')]:
+        dat = screened_cls[k1+k2][:lmax_ivf + 1] + cl_lens_residual[k1+k2]
+        if k1 == k2:
+            # the noise is uncorrelated between fields
+            dat = dat + nl[k1]
+        cls_ivfs[k1+k2] = dat * ftl[k1] * ftl[k2]
+    # the EB and TB data spectra are pure realisation noise:
+    # leaving them out sets them to zero, which is correct
     return lmax_ivf, ftl, cls_weight, cls_ivfs
 
 

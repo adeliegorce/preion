@@ -14,6 +14,10 @@
   removed: use `epsilon=epsilon_te=0` for fully lensed spectra. A given
   `seed` now draws different maps than before (each realisation is seeded
   from `np.random.SeedSequence(seed)`).
+- `tau_noise` computes the full TT, EE, BB and TE spectra of the
+  inverse-variance-filtered maps, so the T-based estimators (`ftt`,
+  `f_te`, `f_tb`) give a correct N0; before, only the EE and BB spectra
+  were passed, which was only valid for EB (#29).
 - New `Pee_model.x_HII(z)`: the hydrogen ionised fraction (from `xe_recomb`
   to 1), with `xe(z) = x_HII + fHe x_h + x_HeII` (values of `xe`
   unchanged). `Pee` and the 21cm neutral fraction in `get_p21`/`get_cl21`,
